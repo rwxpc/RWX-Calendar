@@ -224,25 +224,23 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 			return;
 		}
 		WxIcon.Animate = S.AnimWeatherIcon;
-		// 系统时钟模式（ClockKind=1）下：Win11 新任务栏不支持自定义格式、钩子被安全软件拦截、
-		// 或系统时钟未显示自定义内容时，必须回退为「覆盖系统时钟」的自绘时钟，
-		// 否则任务栏会一直停留在 Windows 默认样式（用户看到的「没完全替换」）。
-		// 注意：系统时钟模式的自定义文字靠 longrl4.dll 钩 GetTimeFormatW/GetDateFormatW 实现，
-		// Win11 新任务栏（XAML）不调用这两个 API，SysClock.Apply 会改为写系统区域格式（sShortTime 等）
-		// 并广播 WM_SETTINGCHANGE → 系统时钟自身显示自定义两行文字，所以 Win11 上不再叠加覆盖窗口。
-		// Win7 经典任务栏（TrayClockWClass 可见）：文字由「系统格式」给出，再叠加覆盖窗口只会在系统时钟上
-		// 多画一层（图标会单独飘在时钟旁），所以经典任务栏一律不建覆盖窗口，纯系统时钟模式；
-		// 若系统确实没显示出自定义内容，由下方 Status 给出提示，用户可改「独立时钟」模式。
-		bool legacyTray = SysClock.IsLegacyTray();
-		_cover = !legacyTray && S.ClockKind == 1 && S.SysCustom && S.SysAutoCover && SysClock.NotShown;
-		if (S.ClockKind == 1)
+		// 系统时钟模式（ClockKind=1）下：
+		//  · Win7 经典任务栏（TrayClockWClass 可见）：系统格式只能给出「两行普通文字」，无法完整还原自定义样式，
+		//    因此一律用覆盖窗（YunCalClock，与龙日历 3.2 一致：TOPUP 窗口覆盖系统时钟上方自绘完整样式），
+		//    不写系统格式、不注入 explorer（关机不会触发 explorer 内 DLL 析构崩溃），点击/悬停由鼠标钩子接管。
+		//  · Win11 新任务栏（XAML）：系统不支持自定义格式、钩子无效，SysClock.Apply 改为写系统区域格式（sShortTime 等）
+		//    并广播 WM_SETTINGCHANGE → 系统时钟自身显示自定义两行文字，所以 Win11 不再叠加覆盖窗口。
+		//  · Win10：钩子有效，保持系统时钟模式；若系统未显示自定义内容（Notify）则回退覆盖模式（SysAutoCover）。
+		bool legacyTray = SysClock.IsLegacyTray() && SysClock.CanCoverLegacy();
+		_cover = (legacyTray || (S.ClockKind == 1 && S.SysAutoCover && SysClock.NotShown)) && S.SysCustom && S.ClockKind == 1;
+		if (S.ClockKind == 1 && !legacyTray)
 		{
 			// 周期性重查（每 30 秒），让系统时钟恢复显示后能自动切回「系统时钟」模式
 			if ((DateTime.Now - _lastCoverCheck).TotalSeconds >= 30.0)
 			{
 				_lastCoverCheck = DateTime.Now;
 				SysClock.CheckShown(S, now);
-				_cover = !legacyTray && S.SysCustom && S.SysAutoCover && SysClock.NotShown;
+				_cover = S.SysCustom && S.SysAutoCover && SysClock.NotShown;
 			}
 		}
 		if (S.ClockKind == 1 && !_cover)
@@ -262,8 +260,7 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 			SysClock.Apply(S, now);
 			SysClock.CheckShown(S, now);
 			// 本次 Tick 内刚判定为「没显示自定义内容」→ 立刻转入覆盖模式（不再多等一轮，避免闪烁）
-			// 经典任务栏除外：它走系统格式、不叠加覆盖窗口
-			if (!legacyTray && S.SysCustom && S.SysAutoCover && SysClock.NotShown)
+			if (S.SysCustom && S.SysAutoCover && SysClock.NotShown)
 			{
 				_cover = true;
 			}
@@ -287,7 +284,7 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 					RightClick?.Invoke();
 				});
 				SysClock.UpdateIcon(S, now, S.HideInFullscreen && Native.ForegroundIsFullscreen());
-				Status = (S.SysCustom && SysClock.NotShown) ? "系统时钟（自定义样式未生效：系统时钟未显示出自定义内容，请改用「独立时钟」模式）" : ((S.SysCustom && ClockHook.LastError != "" && !legacyTray) ? ("系统时钟（自定义样式未生效：" + ClockHook.LastError + "）") : "系统时钟");
+				Status = (S.SysCustom && SysClock.NotShown) ? "系统时钟（自定义样式未生效：系统时钟未显示出自定义内容，已自动改为覆盖系统时钟显示）" : ((S.SysCustom && ClockHook.LastError != "") ? ("系统时钟（自定义样式未生效：" + ClockHook.LastError + "）") : "系统时钟");
 				return;
 			}
 		}
@@ -316,7 +313,9 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 		}
 		if (_cover)
 		{
-			Status = "系统时钟（这个 Windows 版本的任务栏时钟不显示自定义内容，已自动改为覆盖在系统时钟上显示）";
+			Status = legacyTray
+				? "系统时钟（Win7 经典任务栏：已用覆盖窗完整替换时钟样式）"
+				: "系统时钟（这个 Windows 版本的任务栏时钟不显示自定义内容，已自动改为覆盖在系统时钟上显示）";
 		}
 		if (Handle == IntPtr.Zero || num != _tray || num2 != _mode || !Native.IsWindow(Handle))
 		{

@@ -432,35 +432,69 @@ public static class UpdateChecker
 	public const string RepoUrl = "https://github.com/rwxpc/RWX-Calendar";
 	public const string ReleasesUrl = "https://github.com/rwxpc/RWX-Calendar/releases";
 
-	/// <summary>依次用「最新 Release → 全部 Release 列表 → Tags 列表 → 仓库默认分支」查询，任何一个成功即返回。</summary>
-	public static async Task<(string latest, string url, string note)> CheckAsync()
+	// 「仓库不存在」判定只认 GitHub 返回的明确文案；其余 404（网关/代理转发错误等）一律按网络错误处理，
+	// 避免把「连不上」误报成「仓库尚未创建」（2026-12-25 用户反馈：明明仓库已建好仍提示未创建）。
+	private static bool IsRepoNotFound(string body, int code)
 	{
-		System.Net.Http.HttpClient cli = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+		if (code != 404) return false;
+		if (string.IsNullOrEmpty(body)) return false;
+		return body.Contains("Not Found") || body.Contains("Not found") || body.Contains("Repository not found") || body.Contains("找不到");
+	}
+
+	/// <summary>带状态码的 GET（用 SocketsHttpHandler 直连，不受系统代理/WinHTTP 设置干扰）。</summary>
+	private static async Task<(int code, string body)> GetAsync(string url, int timeoutSec)
+	{
+		using var handler = new System.Net.Http.SocketsHttpHandler
+		{
+			AllowAutoRedirect = true,
+			AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate,
+			ConnectTimeout = TimeSpan.FromSeconds(timeoutSec),
+			PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+			UseProxy = false
+		};
+		using var cli = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(timeoutSec) };
 		cli.DefaultRequestHeaders.UserAgent.ParseAdd("RWXCalendar/" + (AboutForm.Version ?? "0"));
 		cli.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-		string lastErr = "";
 		try
 		{
-			// 1) 最新 Release（tag_name 如 v1.0.3）
-			try
+			using System.Net.Http.HttpResponseMessage resp = await cli.GetAsync(url);
+			string body = await resp.Content.ReadAsStringAsync();
+			return ((int)resp.StatusCode, body);
+		}
+		catch (Exception ex)
+		{
+			return (-1, ex.GetType().Name + ": " + ex.Message);
+		}
+	}
+
+	/// <summary>依次用「最新 Release → 全部 Release 列表 → Tags 列表 → 仓库信息」，任何一个成功即返回。</summary>
+	public static async Task<(string latest, string url, string note)> CheckAsync()
+	{
+		string lastErr = "";
+		bool apiReachable = false;
+		int lastCode = -1;
+		try
+		{
+			// 1) 最新 Release（tag_name 如 v1.0.4）
+			var (code, body) = await GetAsync("https://api.github.com/repos/" + Repo + "/releases/latest", 12);
+			lastCode = code;
+			if (code == 200)
 			{
-				string body = await cli.GetStringAsync("https://api.github.com/repos/" + Repo + "/releases/latest");
+				apiReachable = true;
 				(string tag, string html) = ParseTagAndUrl(body);
 				if (tag.Length > 0) return (Normalize(tag), html.Length > 0 ? html : ReleasesUrl, "");
 			}
-			catch (Exception ex)
+			else
 			{
-				lastErr = ex.Message;
-				// 404 只表示「还没有 Release」，不能据此判定仓库不存在，继续查 tags / 仓库
-				if (ex.Message.Contains("404") || (ex.Message.Contains("Response status code does not indicate success: 404")))
-				{
-					// 继续下面的步骤
-				}
+				lastErr = code > 0 ? body : "code=" + code + " " + body;
+				if (IsRepoNotFound(body, code)) return ("", RepoUrl, "仓库尚未创建或暂无发布（rwxpc/RWX-Calendar）");
 			}
 			// 2) 全部 Release（取 tag_name 最大）
-			try
+			(code, body) = await GetAsync("https://api.github.com/repos/" + Repo + "/releases?per_page=30", 12);
+			lastCode = code;
+			if (code == 200)
 			{
-				string body = await cli.GetStringAsync("https://api.github.com/repos/" + Repo + "/releases?per_page=30");
+				apiReachable = true;
 				string best = "";
 				string url = ReleasesUrl;
 				foreach (System.Text.Json.JsonElement e in System.Text.Json.JsonDocument.Parse(body).RootElement.EnumerateArray())
@@ -475,11 +509,16 @@ public static class UpdateChecker
 				}
 				if (best.Length > 0) return (Normalize(best), url, "");
 			}
-			catch (Exception ex) { lastErr = ex.Message; }
-			// 3) Tags 列表（取版本号最大的）
-			try
+			else
 			{
-				string body = await cli.GetStringAsync("https://api.github.com/repos/" + Repo + "/tags?per_page=50");
+				lastErr = body;
+			}
+			// 3) Tags 列表（取版本号最大的）
+			(code, body) = await GetAsync("https://api.github.com/repos/" + Repo + "/tags?per_page=50", 12);
+			lastCode = code;
+			if (code == 200)
+			{
+				apiReachable = true;
 				string best = "";
 				foreach (System.Text.Json.JsonElement e in System.Text.Json.JsonDocument.Parse(body).RootElement.EnumerateArray())
 				{
@@ -489,30 +528,58 @@ public static class UpdateChecker
 				}
 				if (best.Length > 0) return (Normalize(best), RepoUrl + "/tags", "");
 			}
-			catch (Exception ex) { lastErr = ex.Message; }
-			// 4) 仓库信息：能访问但还没有任何 Release/Tag → 视为当前仓库最新
-			try
+			else
 			{
-				await cli.GetStringAsync("https://api.github.com/repos/" + Repo);
-				return (AboutForm.Version ?? "", RepoUrl, "仓库暂无 Release/Tag");
+				lastErr = body;
 			}
-			catch (Exception ex) { lastErr = ex.Message; }
-			return ("", RepoUrl, ShortErr(lastErr));
+			// 4) 仓库信息：能访问但还没有任何 Release/Tag → 视为当前仓库最新
+			(code, body) = await GetAsync("https://api.github.com/repos/" + Repo, 12);
+			lastCode = code;
+			if (code == 200) return (AboutForm.Version ?? "", RepoUrl, "仓库暂无 Release/Tag");
+			if (IsRepoNotFound(body, code)) return ("", RepoUrl, "仓库尚未创建或暂无发布（rwxpc/RWX-Calendar）");
+			lastErr = body;
+			// 5) API 不通（被墙/代理拦截）：退回网页 HTML 抓取 releases 页
+			var (wcode, wbody) = await GetAsync(ReleasesUrl, 12);
+			if (wcode == 200)
+			{
+				string? tag = ExtractLatestTagFromHtml(wbody);
+				if (!string.IsNullOrEmpty(tag)) return (Normalize(tag), ReleasesUrl, "");
+			}
+			return ("", RepoUrl, ShortErr(lastErr, lastCode, apiReachable));
 		}
-		finally
+		catch (Exception ex)
 		{
-			cli.Dispose();
+			return ("", RepoUrl, ShortErr(ex.GetType().Name + ": " + ex.Message, lastCode, apiReachable));
 		}
 	}
 
-	private static string ShortErr(string e)
+	/// <summary>从 releases 页面 HTML 里找最新 tag（/releases/tag/vX.Y.Z）。</summary>
+	private static string ExtractLatestTagFromHtml(string html)
 	{
-		if (e.Length == 0) return "网络不可用";
-		if (e.Contains("404")) return "仓库尚未创建或暂无发布（rwxpc/RWX-Calendar）";
-		if (e.Contains("403") || e.Contains("429")) return "请求过多，请稍后再试";
-		if (e.Contains("timed out") || e.Contains("Timeout") || e.Contains("超时")) return "连接超时，请检查网络";
-		if (e.Contains("502") || e.Contains("407") || e.Contains("proxy") || e.Contains("Proxy") || e.Contains("代理")) return "系统代理不可用，请检查网络";
-		return e.Length > 40 ? e.Substring(0, 40) + "…" : e;
+		if (string.IsNullOrEmpty(html)) return "";
+		string best = "";
+		try
+		{
+			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(html, @"/releases/tag/([vV]?\d+(?:\.\d+){0,3})"))
+			{
+				string tag = m.Groups[1].Value;
+				if (best.Length == 0 || Compare(tag, best) > 0) best = tag;
+			}
+		}
+		catch { }
+		return best;
+	}
+
+	private static string ShortErr(string e, int code = -1, bool apiReachable = false)
+	{
+		if (string.IsNullOrEmpty(e)) return "网络不可用";
+		if (e.Contains("仓库尚未创建")) return "仓库尚未创建或暂无发布（rwxpc/RWX-Calendar）";
+		if (e.Contains("timed out") || e.Contains("Timeout") || e.Contains("超时") || e.Contains("TaskCanceled")) return "连接超时，无法访问 GitHub（请检查网络/代理）";
+		if (code == 403 || code == 429 || e.Contains("403") || e.Contains("429")) return "请求过多，请稍后再试";
+		if (code == 502 || code == 503 || code == 407 || code == 504 || e.Contains("502") || e.Contains("proxy") || e.Contains("Proxy")) return "网络代理/网关异常，无法连接 GitHub";
+		if (e.Contains("NameResolution") || e.Contains("No such host") || e.Contains("Name or service not known")) return "无法解析 api.github.com（请检查 DNS/网络）";
+		if (code < 0 && e.StartsWith("code=")) return "网络不可用：" + e.Substring(0, Math.Min(30, e.Length));
+		return e.Length > 48 ? e.Substring(0, 48) + "…" : e;
 	}
 
 	private static (string tag, string url) ParseTagAndUrl(string body)

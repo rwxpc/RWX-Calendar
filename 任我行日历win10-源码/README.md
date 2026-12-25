@@ -1,4 +1,4 @@
-# 任我行日历win10 1.0.4（源码工程）
+# 任我行日历win10 1.0.5（源码工程）
 
 基于「龙日历win10.exe」（v6.8.7，.NET 8 WinForms 单文件）反编译工程重构，
 按 5 张界面截图融合「多功能日历」的**日程**与**桌面事项清单**功能。
@@ -111,3 +111,12 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 | 计时器右列被输入内容压缩 | `YunCal/ToolsForm.cs` | 计时器页：`_tInfo`（「将在 15:40:34 结束 · 名称…」）由 `AutoSize=true` 改为固定 330px 宽 + `TextRenderer.MeasureText(WordBreak)` 重算高度实现自动换行；左侧计时器列 `MinimumSize=MaximumSize=346`（初始列宽固定），`TableLayoutPanel` 第 1 列 `Absolute 346`、第 2 列 `Percent 100`；右侧设置区 `Dock=Fill`，窗口再窄也不会挤压右列。 |
 | 关于窗口底部一大块空白 | `YunCal/AboutForm.cs` | 窗口高 600→506：滚动区 270、数据文件夹 404、「检查更新」与「确定」按钮 y=466、发布者标签 472；实测截图空白消除、按钮完整可见。 |
 | 版本号与 GitHub 发行 | `Properties/AssemblyInfo.cs`、`README.md` | 版本 1.0.3→**1.0.4**（AssemblyVersion/FileVersion/InformationalVersion）；根目录新增仓库 `README.md`（功能介绍、系统要求、运行、数据目录、版本记录）；提交并推送 `main`、打标签 `v1.0.4`、创建 GitHub Release 并上传 `任我行日历win10.exe`。 |
+
+## 2026-12-25 第六轮改进（1.0.5 发布）
+
+| 需求 | 改动文件 | 说明 |
+| --- | --- | --- |
+| 倒计时选项卡按参考图完整显示 | `YunCal/ToolsForm.cs` | 整页重写为「计时器(上) / 目标日倒计时列表(中) / 编辑表单(下)」三段：`timerBox`/`listBox`/`bottom(edit)` 手动坐标摆放（AutoScroll 下不用 Dock 混排）；`FlowWrap` 逐控件流式排布（放不下才换行，长文本整行 WordBreak 自动换行）；「最后 N 秒嘀声倒数」独立一行不拆散；快捷按钮按文字实测宽度排；复选框宽度 AutoSize 实测避免被截 |
+| Win7 时钟替换仍不完整 | `YunCal/SysClock.cs`、`YunCal/TaskbarClock.cs` | 理由：系统格式只能渲染「两行普通文字」，Win7 的 `TrayClockWClass` 在仅写 `sShortTime/sShortDate` 时会把自定义文本拆得面目全非（用户见「只剩云」）。改为：Win7 经典任务栏一律用**覆盖窗（`YunCalClock`，TOPUP 无激活窗口）**在 系统时钟上方 自绘完整样式（与龙日历 3.2 一致），`Apply` 跳过系统格式写入并还原旧残留，`UpdateIcon` 在经典任务栏隐藏独立图标窗；不注入 explorer（关机不崩） |
+| 「检查更新」提示「仓库尚未创建或暂无发布」 | `YunCal/AboutForm.cs` | ① 原因是仓库被设为 private → 匿名 API 一律 404（GitHub 对私有仓不暴露存在性）；已将仓库设为 public。② 请求改用 `SocketsHttpHandler{UseProxy=false}` 直连（不受系统代理/WinHTTP 干扰）；③ 只有 GitHub 明确返回 `Not Found` 才提示「未发布」，其他 404/超时按网络错误提示；④ API 不通时退回抓 releases 页面 HTML 的 tag；⑤ 错误提示更具体（超时/代理/解析失败） |
+| 版本号与发行 | `Properties/AssemblyInfo.cs` | 1.0.4 → **1.0.5**（AssemblyVersion/FileVersion 1.0.5.0、InformationalVersion 1.0.5）；推送 main、标签 v1.0.5、GitHub Release 并上传 exe |

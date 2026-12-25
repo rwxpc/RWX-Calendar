@@ -2478,72 +2478,54 @@ public sealed class ToolsForm : Form
 	private TabPage BuildCountdown()
 	{
 		TabPage p = new TabPage("倒计时");
+		p.Padding = new Padding(6, 4, 6, 4);
+		// ================= 计时器（上半区，按参考图重排为 5 行紧凑结构；不使用 AutoSize 防止祖先缩小后裁切） =================
 		GroupBox timerBox = new GroupBox
 		{
 			Text = "计时器（关掉窗口也会继续计时，到点弹窗 + 提示音 + 语音提醒）",
 			Dock = DockStyle.Top,
-			AutoSize = true,
-			AutoSizeMode = AutoSizeMode.GrowAndShrink,
-			Padding = new Padding(8, 4, 8, 6)
+			Height = 238
 		};
 		_tBig = new Label
 		{
 			Text = "05:00",
-			AutoSize = true,
-			MinimumSize = new Size(200, 0),
+			AutoSize = false,
+			Size = new Size(150, 66),
+			TextAlign = ContentAlignment.MiddleLeft,
 			Font = new Font(UiFont.Name, 30f, FontStyle.Bold),
-			Margin = new Padding(4, 6, 12, 0)
+			Location = new Point(10, 18)
 		};
-		// 计时器信息行（「将在 15:40:34 结束 · 名称…」）：2026-12-25 改为固定列宽 + 自动换行，
-		// 名称再长也只在自己的列内向下换行，不再把右侧设置区挤瘦（左侧列宽 = 计时器列初始宽，不随内容变化）。
+		// 计时器状态行（「未开始 / 将在 15:40:34 结束 · 名称…」）：
+		// 固定 320 宽（初始列宽内）自动换行，按实际文字重算高度；名称再长也只在本列内换行，绝不挤压右侧设置区。
 		_tInfo = new Label
 		{
 			AutoSize = false,
 			ForeColor = Color.DimGray,
-			Margin = new Padding(8, 2, 12, 0),
-			Size = new Size(330, 20)
+			Location = new Point(14, 88),
+			Size = new Size(326, 20)
 		};
-		FlowLayoutPanel left = new FlowLayoutPanel
+		Panel left = new Panel
 		{
-			AutoSize = true,
-			FlowDirection = FlowDirection.TopDown,
-			WrapContents = false,
-			Margin = new Padding(0)
+			Location = new Point(8, 18),
+			Size = new Size(352, 214)
 		};
 		left.Controls.AddRange(new Control[2] { _tBig, _tInfo });
-		// 左侧列宽固定（初始列宽 346），右侧设置区（flowLayoutPanel）占满剩余宽度，不被左侧内容压缩
-		left.MinimumSize = new Size(346, 0);
-		left.MaximumSize = new Size(346, 0);
+		Panel right = new Panel
+		{
+			Location = new Point(362, 20),
+			Size = new Size(416, 214)
+		};
 		FlowLayoutPanel row1 = new FlowLayoutPanel
 		{
 			AutoSize = true,
-			WrapContents = true,
-			Margin = new Padding(0, 4, 0, 0)
+			WrapContents = false,
+			Margin = new Padding(0, 0, 0, 0),
+			Location = new Point(0, 0)
 		};
-		_tH = new NumericUpDown
-		{
-			Minimum = 0m,
-			Maximum = 99m,
-			Width = 50
-		};
-		_tM = new NumericUpDown
-		{
-			Minimum = 0m,
-			Maximum = 59m,
-			Width = 50,
-			Value = 5m
-		};
-		_tS = new NumericUpDown
-		{
-			Minimum = 0m,
-			Maximum = 59m,
-			Width = 50
-		};
-		_tLabel = new TextBox
-		{
-			Width = 130,
-			PlaceholderText = "名称，如：煮面"
-		};
+		_tH = new NumericUpDown { Minimum = 0m, Maximum = 99m, Width = 58 };
+		_tM = new NumericUpDown { Minimum = 0m, Maximum = 59m, Width = 58, Value = 5m };
+		_tS = new NumericUpDown { Minimum = 0m, Maximum = 59m, Width = 58 };
+		_tLabel = new TextBox { Width = 200, PlaceholderText = "名称，如：煮面" };
 		row1.Controls.AddRange(new Control[7]
 		{
 			_tH,
@@ -2557,45 +2539,30 @@ public sealed class ToolsForm : Form
 		FlowLayoutPanel row2 = new FlowLayoutPanel
 		{
 			AutoSize = true,
-			WrapContents = true,
-			Margin = new Padding(0, 2, 0, 0)
+			WrapContents = false,
+			Location = new Point(0, 34)
 		};
 		_tStart = B("▶ 开始");
 		_tPause = B("‖ 暂停");
 		_tStop = B("■ 停止");
 		_tReset = B("↺ 复位");
 		_tPlus = B("+1 分钟");
+		foreach (Button b in new Button[] { _tStart, _tPause, _tStop, _tReset, _tPlus }) { b.AutoSize = false; b.Size = new Size(78, 30); }
 		row2.Controls.AddRange(new Control[5] { _tStart, _tPause, _tStop, _tReset, _tPlus });
 		FlowLayoutPanel rowA = new FlowLayoutPanel
 		{
 			AutoSize = true,
-			WrapContents = true,
-			Margin = new Padding(0, 2, 0, 0)
+			WrapContents = false,
+			Location = new Point(0, 70)
 		};
 		int num = Math.Clamp(S.TimerAdjSec, 1, 359999);
-		NumericUpDown aH = new NumericUpDown
-		{
-			Minimum = 0m,
-			Maximum = 99m,
-			Width = 50,
-			Value = num / 3600
-		};
-		NumericUpDown aM = new NumericUpDown
-		{
-			Minimum = 0m,
-			Maximum = 59m,
-			Width = 50,
-			Value = num / 60 % 60
-		};
-		NumericUpDown aS = new NumericUpDown
-		{
-			Minimum = 0m,
-			Maximum = 59m,
-			Width = 50,
-			Value = num % 60
-		};
+		NumericUpDown aH = new NumericUpDown { Minimum = 0m, Maximum = 99m, Width = 50, Value = num / 3600 };
+		NumericUpDown aM = new NumericUpDown { Minimum = 0m, Maximum = 59m, Width = 50, Value = num / 60 % 60 };
+		NumericUpDown aS = new NumericUpDown { Minimum = 0m, Maximum = 59m, Width = 50, Value = num % 60 };
 		Button button = B("＋ 加时");
 		Button button2 = B("－ 减时");
+		button.AutoSize = false; button.Size = new Size(70, 26);
+		button2.AutoSize = false; button2.Size = new Size(70, 26);
 		rowA.Controls.AddRange(new Control[9]
 		{
 			L("增减："),
@@ -2621,21 +2588,13 @@ public sealed class ToolsForm : Form
 				}
 			};
 		}
-		button.Click += (object? _, EventArgs _) =>
-		{
-			Adjust(1);
-		};
-		button2.Click += (object? _, EventArgs _) =>
-		{
-			Adjust(-1);
-		};
-		FlowLayoutPanel row3 = new FlowLayoutPanel
-		{
-			AutoSize = true,
-			WrapContents = true,
-			Margin = new Padding(0, 2, 0, 0)
-		};
-		row3.Controls.Add(L("快捷："));
+		button.Click += (object? _, EventArgs _) => { Adjust(1); };
+		button2.Click += (object? _, EventArgs _) => { Adjust(-1); };
+		// 快捷按钮：参考图按「1分/3分/5分/10分/15分/番茄钟25分」+「30分/1小时」排布；
+		// 按钮宽度按文字实际测量，容器宽度随页宽变化，自适应换行（不裁切、不压缩）。
+		Label quickLbl = L("快捷：");
+		Panel rowQ = new Panel { Size = new Size(404, 56) };
+		rowQ.Controls.Add(quickLbl);
 		(string, int)[] array2 = new (string, int)[8]
 		{
 			("1分", 1),
@@ -2653,6 +2612,10 @@ public sealed class ToolsForm : Form
 			string item = tuple.Item1;
 			int min = tuple.Item2;
 			Button button3 = B(item);
+			button3.AutoSize = false;
+			int tw = TextRenderer.MeasureText(item, button3.Font).Width;
+			button3.Size = new Size(Math.Max(60, tw + 22), 26);
+			button3.Margin = new Padding(3, 2, 3, 2);
 			button3.Click += (object? _, EventArgs _) =>
 			{
 				_tH.Value = min / 60;
@@ -2664,13 +2627,13 @@ public sealed class ToolsForm : Form
 				}
 				StartTimer();
 			};
-			row3.Controls.Add(button3);
+			rowQ.Controls.Add(button3);
 		}
 		FlowLayoutPanel row4 = new FlowLayoutPanel
 		{
 			AutoSize = true,
-			WrapContents = true,
-			Margin = new Padding(0, 2, 0, 0)
+			WrapContents = false,
+			Location = new Point(0, 170)
 		};
 		CheckBox snd = new CheckBox
 		{
@@ -2682,7 +2645,7 @@ public sealed class ToolsForm : Form
 		ComboBox kind = new ComboBox
 		{
 			DropDownStyle = ComboBoxStyle.DropDownList,
-			Width = 170
+			Width = 140
 		};
 		kind.Items.AddRange(new object[3]
 		{
@@ -2693,18 +2656,20 @@ public sealed class ToolsForm : Form
 		kind.SelectedIndex = ((S.CdSoundKind != 2 || File.Exists(S.CdSoundFile)) ? Math.Clamp(S.CdSoundKind, 0, 2) : 0);
 		Button pick = B("选择声音…");
 		Button test = B("试听");
+		pick.AutoSize = false; pick.Size = new Size(88, 26);
+		test.AutoSize = false; test.Size = new Size(48, 26);
 		CheckBox tick = new CheckBox
 		{
 			Text = "最后",
 			AutoSize = true,
 			Checked = S.CdTick,
-			Margin = new Padding(12, 6, 2, 0)
+			Margin = new Padding(8, 6, 2, 0)
 		};
 		NumericUpDown tickN = new NumericUpDown
 		{
 			Minimum = 1m,
 			Maximum = 60m,
-			Width = 50,
+			Width = 48,
 			Value = Math.Clamp(S.CdTickSec, 1, 60)
 		};
 		tick.CheckedChanged += (object? _, EventArgs _) =>
@@ -2719,16 +2684,20 @@ public sealed class ToolsForm : Form
 			S.Save();
 		};
 		tickN.Enabled = tick.Checked;
-		row4.Controls.AddRange(new Control[7]
-		{
-			snd,
-			kind,
-			pick,
-			test,
-			tick,
-			tickN,
-			L("秒嘀声倒数")
-		});
+		Label tickLbl = L("秒嘀声倒数");
+		tickLbl.Margin = new Padding(3, 7, 0, 0);
+		row4.Controls.AddRange(new Control[7] { snd, kind, pick, test, tick, tickN, tickLbl });
+		// 「最后 N 秒嘀声倒数」是一个整体语义：tick + tickN + 标签 放进独立小容器（整组放不下时整体换到下一行）
+		FlowLayoutPanel tickGrp = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(6, 2, 0, 0) };
+		tickGrp.Tag = "atomic";
+		row4.Controls.Remove(tick); row4.Controls.Remove(tickN); row4.Controls.Remove(tickLbl);
+		tick.Margin = new Padding(0, 6, 2, 0);
+		tickN.Margin = new Padding(0, 4, 0, 0);
+		tickLbl.Margin = new Padding(3, 7, 0, 0);
+		tickGrp.Controls.AddRange(new Control[3] { tick, tickN, tickLbl });
+		// 「最后 N 秒嘀声倒数」独立一行（row4b），不挤在声音设置行里，避免被窗口右缘截断
+		FlowLayoutPanel row4b = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+		row4b.Controls.Add(tickGrp);
 		snd.CheckedChanged += (object? _, EventArgs _) =>
 		{
 			S.CdSound = snd.Checked;
@@ -2747,54 +2716,20 @@ public sealed class ToolsForm : Form
 				S.Save();
 			}
 		};
-		pick.Click += (object? _, EventArgs _) =>
-		{
-			PickFile();
-		};
-		test.Click += (object? _, EventArgs _) =>
-		{
-			AlarmService.PlayCountdownSound(S);
-		};
+		pick.Click += (object? _, EventArgs _) => { PickFile(); };
+		test.Click += (object? _, EventArgs _) => { AlarmService.PlayCountdownSound(S); };
 		SyncSnd();
 		Label tip = new Label
 		{
-			AutoSize = true,
+			AutoSize = false,
 			ForeColor = Color.DimGray,
-			Margin = new Padding(4, 4, 0, 0),
+			Location = new Point(0, 200),
+			Size = new Size(404, 16),
 			Text = "停止：不再计时，时间停在当前；复位：回到设定时长。在任务栏格式里加入 {倒计时} 可以直接在任务栏看到剩余时间。"
 		};
-		FlowLayoutPanel flowLayoutPanel = new FlowLayoutPanel
-		{
-			AutoSize = false,
-			Dock = DockStyle.Fill,
-			FlowDirection = FlowDirection.TopDown,
-			WrapContents = false,
-			Margin = new Padding(0)
-		};
-		flowLayoutPanel.Controls.AddRange(new Control[6] { row1, row2, rowA, row3, row4, tip });
-		// 左侧固定 346px（计时器列初始宽），右侧设置区 Dock=Fill 占满剩下的全部空间；
-		// 窗口缩放时只改右列宽度，左列不被输入内容撑大、右列也不会被压缩。
-		TableLayoutPanel tableLayoutPanel = new TableLayoutPanel
-		{
-			Dock = DockStyle.Top,
-			AutoSize = true,
-			ColumnCount = 2,
-			RowCount = 1
-		};
-		tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 346f));
-		tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-		tableLayoutPanel.Controls.Add(left, 0, 0);
-		tableLayoutPanel.Controls.Add(flowLayoutPanel, 1, 0);
-		tableLayoutPanel.Resize += (object? _, EventArgs _) =>
-		{
-			// 左列固定宽 → 右列高度按内容自然撑开（与左列同高，保证 tip 换行后底部不被裁切）
-			int h = Math.Max(left.PreferredSize.Height, flowLayoutPanel.PreferredSize.Height);
-			if (h > 0 && tableLayoutPanel.Height != h)
-			{
-				tableLayoutPanel.Height = h;
-			}
-		};
-		timerBox.Controls.Add(tableLayoutPanel);
+		right.Controls.AddRange(new Control[7] { row1, row2, rowA, rowQ, row4, row4b, tip });
+		timerBox.Controls.Add(left);
+		timerBox.Controls.Add(right);
 		_tStart.Click += (object? _, EventArgs _) =>
 		{
 			if (TimerService.Running && TimerService.Paused)
@@ -2851,12 +2786,14 @@ public sealed class ToolsForm : Form
 		GroupBox listBox = new GroupBox
 		{
 			Text = "目标日倒计时 / 纪念日（已过的显示“已过 N 天”）",
-			Dock = DockStyle.Top,
+			Dock = DockStyle.Fill,
 			Padding = new Padding(6)
 		};
 		_cdList = MakeList(("名称", 130), ("目标日期", 170), ("剩余", 200), ("状态", 64), ("任务栏", 56), ("提醒", 50), ("备注", 120));
 		ColMem.Attach(_cdList, "countdown", S);
 		_cdList.Font = new Font(UiFont.Name, 10f);
+		// 中段列表：不依赖 AutoSize，由 FitList 按剩余高度精确设定（避免祖先缩小后列表被压扁/裁切）
+		listBox.AutoSize = false;
 		TableLayoutPanel edit = new TableLayoutPanel
 		{
 			Dock = DockStyle.Bottom,
@@ -2998,10 +2935,12 @@ public sealed class ToolsForm : Form
 		array3[4] = (hint4 = new Label
 		{
 			Text = "只看日期的在“节日提醒时间”提醒，带时间的到点提醒。",
-			AutoSize = true,
+			AutoSize = false,
 			ForeColor = Color.DimGray,
-			Margin = new Padding(8, 8, 0, 0)
+			Margin = new Padding(8, 8, 0, 0),
+			Size = new Size(380, 18)
 		});
+		hint4.AutoEllipsis = false;
 		controls.AddRange(array3);
 		Row("", r4);
 		FlowLayoutPanel r5 = new FlowLayoutPanel
@@ -3011,6 +2950,10 @@ public sealed class ToolsForm : Form
 		};
 		_cdPause = B("‖ 暂停");
 		_cdStop = B("■ 停止");
+		_cdPause.AutoSize = false; _cdPause.Size = new Size(84, 30);
+		_cdStop.AutoSize = false; _cdStop.Size = new Size(84, 30);
+		_cdPause.Margin = new Padding(3, 2, 6, 2);
+		_cdStop.Margin = new Padding(3, 2, 6, 2);
 		Button cdPause = _cdPause;
 		bool enabled = (_cdStop.Enabled = false);
 		cdPause.Enabled = enabled;
@@ -3023,45 +2966,258 @@ public sealed class ToolsForm : Form
 			ForeColor = Color.DimGray,
 			Margin = new Padding(8, 8, 0, 0)
 		});
+		// 控制行提示较长：放入独立行（放在「控制」按钮行下方），由 FlowWrap 自动换行显示完整
 		controls2.AddRange(array4);
 		Row("控制", r5);
+		FlowLayoutPanel r6 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+		r6.Controls.Add(hint5);
+		Row("", r6);
+		// listBox 内只有列表（Dock=Fill）；编辑区不再放进 listBox —— 页面三段：
+		// 顶部 计时器(Top) / 中间 列表(Fill) / 底部 编辑区容器(Bottom)。先加 Fill 后加 Bottom/Top。
 		listBox.Controls.Add(_cdList);
-		listBox.Controls.Add(edit);
-		p.Controls.Add(listBox);
-		p.Controls.Add(timerBox);
+		Panel bottom = new Panel
+		{
+			Dock = DockStyle.Bottom,
+			Height = 220
+		};
+		edit.Dock = DockStyle.Fill;
+		edit.AutoSize = false;
+		bottom.Controls.Add(edit);
+		p.Controls.Add(listBox);   // 中间 Fill（先加，先铺满剩余）
+		p.Controls.Add(bottom);    // 底部 Bottom
+		p.Controls.Add(timerBox);  // 顶部 Top
 		_cdList.Resize += (object? _, EventArgs _) =>
 		{
 			Fill(_cdList);
 		};
 		p.AutoScroll = true;
-		timerBox.SizeChanged += (object? _, EventArgs _) =>
+		p.BackColor = Color.FromArgb(245, 246, 248);
+		// 三段按固定顺序手工摆放，禁用停靠布局（AutoScroll 与 Dock 混用时，WinForms 会把 Bottom 控件摆到视口之外）
+		listBox.Dock = DockStyle.None;
+		bottom.Dock = DockStyle.None;
+		timerBox.Dock = DockStyle.None;
+		timerBox.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+		listBox.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+		bottom.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+		// 倒计时页布局：全部按控件实际测量尺寸动态计算（不依赖 AutoSize/Parent 的递归缩小，避免内容被裁切）
+		//  · 右栏各行按字体实测宽度排布，超出右栏宽度自动换行；
+		//  · 左栏（计时大字）固定宽 340，不被任何输入内容压缩；右栏占满剩余宽度；
+		//  · 计时器区(Top)高度随内容，列表区(Fill)占满中间，编辑区(Bottom)贴底（窗口过矮时整体滚动）。
+		bool fitOnLayout = false;
+		void SafeFit()
 		{
-			Fit();
-		};
-		edit.SizeChanged += (object? _, EventArgs _) =>
+			if (fitOnLayout) return;
+			fitOnLayout = true;
+			try { Fit(); } finally { fitOnLayout = false; }
+		}
+		void Fit()
 		{
-			FitList();
-		};
+			if (Minimized() || p.ClientSize.Width <= 0) return;
+			int availW = Math.Max(320, p.ClientSize.Width - 12);
+			// —— 计时器 GroupBox（Dock=Top）：宽 = 页宽，高按内容 ——
+			timerBox.Width = availW;
+			int leftW = 260;
+			left.Location = new Point(8, 22);
+			left.Size = new Size(leftW, 120);
+			int rw = Math.Max(320, availW - leftW - 8 - 16);
+			right.Location = new Point(8 + leftW + 6, 22);
+			rw -= 2; // 留 2px 余量：避免最后一项（－ 减时/秒嘀声倒数）刚好卡在右缘被裁剪
+			// 每行按 rw 流式换行（不再用 MaximumSize+AutoSize，避免高度算错导致内容被裁）
+			right.SuspendLayout();
+			FlowWrap(row1, rw);
+			FlowWrap(row2, rw);
+			FlowWrap(rowA, rw);
+			LayoutQuick(rw);
+			FlowWrap(row4, rw);
+			FlowWrap(row4b, rw);
+			int y = 0;
+			void PlaceRow(Control c)
+			{
+				c.Location = new Point(0, y);
+				y += Math.Max(c.Height, 24) + 2;
+			}
+			PlaceRow(row1);
+			PlaceRow(row2);
+			PlaceRow(rowA);
+			rowQ.Location = new Point(0, y);
+			y += rowQ.Height + 2;
+			PlaceRow(row4);
+			PlaceRow(row4b);
+			right.ResumeLayout();
+			tip.MaximumSize = new Size(rw, 0);
+			tip.Width = rw;
+			int tipH = Math.Max(16, TextRenderer.MeasureText(tip.Text, tip.Font, new Size(rw, 0), TextFormatFlags.WordBreak).Height);
+			tip.Location = new Point(0, y);
+			tip.Size = new Size(rw, tipH);
+			y += tipH + 6;
+			right.Size = new Size(rw, y);
+			left.Height = Math.Max(120, y);
+			int timerH = 22 + Math.Max(y, 120) + 12;
+			if (timerBox.Height != timerH) timerBox.Height = timerH;
+			// 左栏：大字 + 状态行（状态行固定 326 宽自动换行）
+			_tBig.Location = new Point(4, 4);
+			int infoH = Math.Max(18, TextRenderer.MeasureText(_tInfo.Text, _tInfo.Font, new Size(326, 0), TextFormatFlags.WordBreak).Height);
+			_tInfo.Location = new Point(6, _tBig.Bottom + 8);
+			_tInfo.Size = new Size(326, infoH);
+			// —— 编辑区（bottom 内 Dock=Fill）：每行按 en 流式换行（长提示自动换行到下一行，不被裁） ——
+			int en = Math.Max(160, availW - 64 - 16);
+			FlowWrap(r1, en);
+			FlowWrap(r2, en);
+			FlowWrap(r3, en);
+			FlowWrap(r4, en);
+			FlowWrap(r5, en);
+			if (hint4 != null) { hint4.AutoSize = false; hint4.Size = new Size(en - 16, 18); hint4.AutoEllipsis = false; }
+			if (hint5 != null) { hint5.AutoSize = false; hint5.Size = new Size(en - 16, 36); hint5.AutoEllipsis = false; }
+			// —— bottom 高度 = 编辑区实际内容高度（edit 内各行已按 en 流式排布，AutoSize 可用）——
+			edit.AutoSize = true;
+			edit.PerformLayout();
+			int editH = Math.Max(160, edit.PreferredSize.Height);
+			// —— 三段手工摆放（坐标相对页签客户区，AutoScroll 会按滚动偏移自动平移）——
+			int padTop = 4;
+			timerBox.Location = new Point(0, padTop);
+			timerBox.Size = new Size(availW, timerH);
+			int listH = Math.Max(140, p.ClientSize.Height - timerH - editH - padTop - 8);
+			listBox.Location = new Point(0, padTop + timerH + 4);
+			listBox.Size = new Size(availW, listH);
+			bottom.Location = new Point(0, padTop + timerH + 4 + listH + 4);
+			bottom.Size = new Size(availW, editH);
+			int total = padTop + timerH + 4 + listH + 4 + editH + 6;
+			int needScroll = (total > p.ClientSize.Height) ? total : 0;
+			Size sc = new Size(0, needScroll);
+			if (p.AutoScrollMinSize != sc) p.AutoScrollMinSize = sc;
+		}
+		// 右栏各行流式排布：行内控件超出 rw 时换行（FlowLayoutPanel 在 AutoSize=false 时不会自动长高，
+		// 导致「加时/减时」「秒嘀声倒数」等被裁到右栏之外或折到看不见的位置）。
+		// 用绝对坐标逐个摆放，不依赖 FlowLayoutPanel 的自动布局（避免被子控件 Dock/Anchor 干扰）。
+		void FlowWrap(FlowLayoutPanel fl, int rw)
+		{
+			fl.SuspendLayout();
+			fl.AutoSize = false;
+			fl.WrapContents = false;
+			int x = 0, y = 0, lineH = 0;
+			foreach (Control c in fl.Controls)
+			{
+				if (c == null) continue;
+				int w, h;
+				if (c is Button || c is NumericUpDown || c is ComboBox || c is TextBox || c is DateTimePicker)
+				{
+					w = c.Width; h = c.Height;
+					// 单个控件比 rw 还宽（窗口很窄）→ 贴着 rw 收窄，避免溢出右栏
+					if (w > rw) w = rw;
+				}
+				else if (c is FlowLayoutPanel fp)
+				{
+					fp.AutoSize = false;
+					fp.WrapContents = false;
+					// 先按子控件真实首选宽度横向摆好（AutoSize=true 一次量准），组宽 = 合计 + 间距
+					int w2 = 0, h2 = 0;
+					foreach (Control sub in fp.Controls)
+					{
+						if (sub is RadioButton || sub is CheckBox || sub is Label)
+						{
+							sub.AutoSize = true;
+							Size ps = sub.PreferredSize;
+							sub.AutoSize = false;
+							sub.Size = ps;
+						}
+						w2 += sub.Width + 4; h2 = Math.Max(h2, sub.Height);
+					}
+					w2 = Math.Max(20, w2);
+					if (w2 > rw) w2 = rw;
+					fp.Size = new Size(w2 + 2, Math.Max(h2, 24));
+					int sx = 1;
+					foreach (Control sub in fp.Controls)
+					{
+						sub.Location = new Point(sx, Math.Max(0, (fp.Height - sub.Height) / 2));
+						sx += sub.Width + 4;
+					}
+					w = fp.Width; h = fp.Height;
+				}
+				else if (c is RadioButton || c is CheckBox)
+				{
+					// 单选/复选：宽度按文字完整显示（不被截断），放不下则换行。
+					// AutoSize=false 时 PreferredSize 不可靠 → 先临时打开 AutoSize 量一次再关掉。
+					bool oldAs = c.AutoSize;
+					c.AutoSize = true;
+					Size ps = c.PreferredSize;
+					c.AutoSize = oldAs;
+					w = ps.Width + 4;
+					h = Math.Max(ps.Height, 22);
+					c.AutoSize = false;
+					c.Size = new Size(w, h);
+				}
+				else
+				{
+					// 标签：先按实际文字宽度放（含左右 padding）；放不下则换行；长标签独占整行自动换行
+					int need = TextRenderer.MeasureText(c.Text, c.Font, new Size(4000, 0), TextFormatFlags.NoPadding).Width + 3 * c.Padding.Horizontal + 10;
+					if (x > 0 && need > rw - x)
+					{
+						x = 0; y += lineH + 3; lineH = 0;
+					}
+					if (need > rw)
+					{
+						w = rw;
+						h = Math.Max(16, TextRenderer.MeasureText(c.Text, c.Font, new Size(rw, 0), TextFormatFlags.WordBreak).Height + 2);
+					}
+					else
+					{
+						w = need;
+						h = Math.Max(16, TextRenderer.MeasureText(c.Text, c.Font).Height + 2);
+					}
+					c.AutoSize = false;
+					c.Padding = Padding.Empty;
+					c.Size = new Size(w, h);
+				}
+				// 原子组（如「最后 N 秒嘀声倒数」）：整组放不下时先整体换行再放，绝不拆散
+				if (c.Tag as string == "atomic")
+				{
+					if (x > 0 && x + w + 6 > rw) { x = 0; y += lineH + 3; lineH = 0; }
+					if (w > rw) { w = rw; }
+				}
+				if (x > 0 && x + w > rw)
+				{
+					x = 0; y += lineH + 3; lineH = 0;
+				}
+				c.Location = new Point(x, y);
+				x += w + 6;
+				lineH = Math.Max(lineH, h);
+			}
+			fl.Size = new Size(rw, Math.Max(y + lineH, 24));
+			fl.ResumeLayout();
+		}
+		// 快捷按钮：按「每行不超过 rw」自动流式排布（按钮宽随文字）
+		void LayoutQuick(int rw)
+		{
+			rowQ.Width = rw;
+			int x = 0, y = 2, lineH = 0;
+			foreach (Control c in rowQ.Controls)
+			{
+				int w = (c is Button) ? c.Width : c.PreferredSize.Width;
+				int h = c is Button ? c.Height : c.PreferredSize.Height;
+				if (x > 0 && x + w > rw) { x = 0; y += lineH + 2; lineH = 0; }
+				c.Location = new Point(x + 3, y);
+				x += w + 6;
+				lineH = Math.Max(lineH, h);
+			}
+			int needH = y + lineH + 4;
+			if (rowQ.Height != needH) rowQ.Height = needH;
+		}
+		timerBox.SizeChanged += (object? _, EventArgs _) => { SafeFit(); };
+		edit.SizeChanged += (object? _, EventArgs _) => { SafeFit(); };
 		p.Layout += (object? _, LayoutEventArgs e) =>
 		{
-			if (e.AffectedControl == p)
+			if (e.AffectedControl == p || e.AffectedControl == timerBox || e.AffectedControl == listBox)
 			{
-				Fit();
+				SafeFit();
 			}
 		};
-		p.Resize += (object? _, EventArgs _) =>
-		{
-			Fit();
-		};
-		p.HandleCreated += (object? _, EventArgs _) =>
-		{
-			Fit();
-		};
+		p.Resize += (object? _, EventArgs _) => { SafeFit(); };
+		p.HandleCreated += (object? _, EventArgs _) => { SafeFit(); };
 		p.VisibleChanged += (object? _, EventArgs _) =>
 		{
 			if (p.Visible)
 			{
-				p.BeginInvoke(Fit);
+				p.BeginInvoke(new Action(SafeFit));
 			}
 		};
 		_cdLunar.CheckedChanged += (object? _, EventArgs _) =>
@@ -3270,56 +3426,6 @@ public sealed class ToolsForm : Form
 				return "自定义声音…";
 			}
 			return "自定义：" + Path.GetFileName(S.CdSoundFile);
-		}
-		void Fit()
-		{
-			if (!Minimized())
-			{
-				int num4 = Math.Max(160, timerBox.ClientSize.Width - left.Width - timerBox.Padding.Horizontal - 12);
-				Control[] array5 = new Control[5] { row1, row2, rowA, row3, row4 };
-				for (int j = 0; j < array5.Length; j++)
-				{
-					array5[j].MaximumSize = new Size(num4, 0);
-				}
-				tip.MaximumSize = new Size(num4 - 8, 0);
-				int width = edit.ClientSize.Width;
-				int[] columnWidths = edit.GetColumnWidths();
-				int num5 = Math.Max(160, width - ((columnWidths != null && columnWidths.Length > 0) ? columnWidths[0] : 64) - 16);
-				array5 = new Control[5] { r1, r2, r3, r4, r5 };
-				for (int j = 0; j < array5.Length; j++)
-				{
-					array5[j].MaximumSize = new Size(num5, 0);
-				}
-				if (hint4 != null)
-				{
-					hint4.MaximumSize = new Size(num5 - 16, 0);
-				}
-				if (hint5 != null)
-				{
-					hint5.MaximumSize = new Size(num5 - 16, 0);
-				}
-				FitList();
-			}
-		}
-		void FitList()
-		{
-			if (!Minimized())
-			{
-				float num4 = (float)p.DeviceDpi / 96f;
-				int num5 = Math.Max(_cdList.Font.Height + (int)(6f * num4), (int)(20f * num4)) * 6 + (int)(8f * num4);
-				int val = edit.Height + num5 + listBox.Padding.Vertical + listBox.Font.Height + (int)(10f * num4);
-				int num6 = p.ClientSize.Height - timerBox.Height;
-				int num7 = Math.Max(val, num6);
-				if (listBox.Height != num7)
-				{
-					listBox.Height = num7;
-				}
-				Size size = new Size(0, (num7 > num6) ? (timerBox.Height + num7) : 0);
-				if (p.AutoScrollMinSize != size)
-				{
-					p.AutoScrollMinSize = size;
-				}
-			}
 		}
 		CountdownItem FromUi()
 		{

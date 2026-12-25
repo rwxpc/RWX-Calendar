@@ -618,6 +618,23 @@ public static class SysClock
 			text2 = EmbedIconInFormat(text2, now);
 		}
 		ApplySystemFormats(S, text, text2);
+		// Win7 经典任务栏：系统格式只能给「两行普通文字」，无法完整还原自定义时钟样式（字体/颜色/时段文字等），
+		// 因此经典任务栏不写系统格式（避免把 Win7 自己的时钟文字改坏、退出又依赖还原），
+		// 由 TaskbarClock 的覆盖窗（YunCalClock，与龙日历 3.2 方案一致）在系统时钟上方自绘完整样式。
+		// 仅当覆盖窗不可用时才退回系统格式（下面的逻辑照常执行）。
+		if (legacyTray && CanCoverLegacy())
+		{
+			// 若旧版本曾在 Win7 上写过系统格式残留，这里顺手还原一次（不恢复则系统时钟文字会一直是被改过的样子）
+			Dictionary<string, string> bk = S.SysBackup;
+			bool hasBk = (bk != null && bk.Count > 0) || HasFileBackup;
+			if (hasBk)
+			{
+				RestoreFormats(S);
+				Broadcast("intl", exiting: false, trayOnly: true);
+			}
+			_lastApplied = "";
+			return;
+		}
 		int num = RenderedWidth(text, text2, now, flag);
 		string text4 = text + "|" + text3 + "|" + text2 + "|" + flag + "|" + flag2 + "|" + num;
 		if (text4 == _lastApplied)
@@ -1459,8 +1476,8 @@ public static class SysClock
 	}
 
 	/// <summary>
-	/// Win7/Vista 经典任务栏（explorer 原生 TrayClockWClass 可见）：此类任务栏时钟完全走系统格式，
-	/// 不依赖 longrl4.dll 注入；Win10 1809+ / Win11 的 XAML 任务栏没有可见的 TrayClockWClass。
+	/// Win7/Vista 经典任务栏（explorer 原生 TrayClockWClass 可见）：不依赖 longrl4.dll 注入，
+	/// 由 TaskbarClock 的覆盖窗在其上方自绘完整样式；Win10 1809+ / Win11 的 XAML 任务栏没有可见的 TrayClockWClass。
 	/// </summary>
 	public static bool IsLegacyTray()
 	{
@@ -1474,6 +1491,26 @@ public static class SysClock
 			nint notify = Native.FindWindowEx(tray, IntPtr.Zero, "TrayNotifyWnd", null);
 			nint clock = notify == IntPtr.Zero ? IntPtr.Zero : Native.FindWindowEx(notify, IntPtr.Zero, "TrayClockWClass", null);
 			return clock != IntPtr.Zero && Native.IsWindowVisible(clock);
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// 经典任务栏（Win7/Vista）上能否用覆盖窗完整替换系统时钟：
+	/// 只要能找到任务栏与时钟控件就返回 true（覆盖窗不注入、不依赖 DLL，无失败路径）。
+	/// </summary>
+	public static bool CanCoverLegacy()
+	{
+		try
+		{
+			nint tray = Native.FindWindow("Shell_TrayWnd", null);
+			if (tray == IntPtr.Zero) return false;
+			nint notify = Native.FindWindowEx(tray, IntPtr.Zero, "TrayNotifyWnd", null);
+			nint clock = notify == IntPtr.Zero ? IntPtr.Zero : Native.FindWindowEx(notify, IntPtr.Zero, "TrayClockWClass", null);
+			return clock != IntPtr.Zero;
 		}
 		catch
 		{
@@ -1508,7 +1545,7 @@ public static class SysClock
 
 	public static void UpdateIcon(AppSettings S, DateTime now, bool hide)
 	{
-		// 经典任务栏（Win7）：天气图标已内嵌进系统格式文本，不再创建独立叠加图标窗口
+		// 经典任务栏（Win7）：由 TaskbarClock 的覆盖窗自绘整块时钟（含天气图标），不再单独叠加图标窗
 		if (IsLegacyTray())
 		{
 			try { _wx?.Hide(); } catch { }
