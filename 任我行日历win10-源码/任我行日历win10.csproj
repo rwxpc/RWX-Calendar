@@ -1,0 +1,147 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>任我行日历win10</AssemblyName>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>True</UseWindowsForms>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LangVersion>14.0</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace />
+  </PropertyGroup>
+  <ItemGroup>
+    <None Remove="solarterms.txt" />
+    <None Remove="termtimes.txt" />
+    <None Remove="moonphases.txt" />
+    <None Remove="nmc_stations.txt" />
+    <None Remove="holidays2026.json" />
+    <None Remove="holidays2027.json" />
+    <None Remove="tts.model.onnx.json" />
+    <None Remove="voice.v0000.mp3" />
+    <None Remove="voice.v0030.mp3" />
+    <None Remove="voice.v0100.mp3" />
+    <None Remove="voice.v0130.mp3" />
+    <None Remove="voice.v0200.mp3" />
+    <None Remove="voice.v0230.mp3" />
+    <None Remove="voice.v0300.mp3" />
+    <None Remove="voice.v0330.mp3" />
+    <None Remove="voice.v0400.mp3" />
+    <None Remove="voice.v0430.mp3" />
+    <None Remove="voice.v0500.mp3" />
+    <None Remove="voice.v0530.mp3" />
+    <None Remove="voice.v0600.mp3" />
+    <None Remove="voice.v0630.mp3" />
+    <None Remove="voice.v0700.mp3" />
+    <None Remove="voice.v0730.mp3" />
+    <None Remove="voice.v0800.mp3" />
+    <None Remove="voice.v0830.mp3" />
+    <None Remove="voice.v0900.mp3" />
+    <None Remove="voice.v0930.mp3" />
+    <None Remove="voice.v1000.mp3" />
+    <None Remove="voice.v1030.mp3" />
+    <None Remove="voice.v1100.mp3" />
+    <None Remove="voice.v1130.mp3" />
+    <None Remove="voice.v1200.mp3" />
+    <None Remove="voice.v1230.mp3" />
+    <None Remove="voice.v1300.mp3" />
+    <None Remove="voice.v1330.mp3" />
+    <None Remove="voice.v1400.mp3" />
+    <None Remove="voice.v1430.mp3" />
+    <None Remove="voice.v1500.mp3" />
+    <None Remove="voice.v1530.mp3" />
+    <None Remove="voice.v1600.mp3" />
+    <None Remove="voice.v1630.mp3" />
+    <None Remove="voice.v1700.mp3" />
+    <None Remove="voice.v1730.mp3" />
+    <None Remove="voice.v1800.mp3" />
+    <None Remove="voice.v1830.mp3" />
+    <None Remove="voice.v1900.mp3" />
+    <None Remove="voice.v1930.mp3" />
+    <None Remove="voice.v2000.mp3" />
+    <None Remove="voice.v2030.mp3" />
+    <None Remove="voice.v2100.mp3" />
+    <None Remove="voice.v2130.mp3" />
+    <None Remove="voice.v2200.mp3" />
+    <None Remove="voice.v2230.mp3" />
+    <None Remove="voice.v2300.mp3" />
+    <None Remove="voice.v2330.mp3" />
+    <None Remove="YunCal.longrl.dll" />
+    <None Remove="tts.msvcp140.dll" />
+    <None Remove="tts.vcruntime140.dll" />
+    <None Remove="tts.vcruntime140_1.dll" />
+    <EmbeddedResource Include="solarterms.txt" LogicalName="solarterms.txt" />
+    <EmbeddedResource Include="termtimes.txt" LogicalName="termtimes.txt" />
+    <EmbeddedResource Include="moonphases.txt" LogicalName="moonphases.txt" />
+    <EmbeddedResource Include="nmc_stations.txt" LogicalName="nmc_stations.txt" />
+    <EmbeddedResource Include="holidays2026.json" LogicalName="holidays2026.json" />
+    <EmbeddedResource Include="holidays2027.json" LogicalName="holidays2027.json" />
+    <EmbeddedResource Include="tts.model.onnx.json" LogicalName="tts.model.onnx.json" />
+    <EmbeddedResource Include="voice.v0000.mp3" LogicalName="voice.v0000.mp3" />
+    <EmbeddedResource Include="voice.v0030.mp3" LogicalName="voice.v0030.mp3" />
+    <EmbeddedResource Include="voice.v0100.mp3" LogicalName="voice.v0100.mp3" />
+    <EmbeddedResource Include="voice.v0130.mp3" LogicalName="voice.v0130.mp3" />
+    <EmbeddedResource Include="voice.v0200.mp3" LogicalName="voice.v0200.mp3" />
+    <EmbeddedResource Include="voice.v0230.mp3" LogicalName="voice.v0230.mp3" />
+    <EmbeddedResource Include="voice.v0300.mp3" LogicalName="voice.v0300.mp3" />
+    <EmbeddedResource Include="voice.v0330.mp3" LogicalName="voice.v0330.mp3" />
+    <EmbeddedResource Include="voice.v0400.mp3" LogicalName="voice.v0400.mp3" />
+    <EmbeddedResource Include="voice.v0430.mp3" LogicalName="voice.v0430.mp3" />
+    <EmbeddedResource Include="voice.v0500.mp3" LogicalName="voice.v0500.mp3" />
+    <EmbeddedResource Include="voice.v0530.mp3" LogicalName="voice.v0530.mp3" />
+    <EmbeddedResource Include="voice.v0600.mp3" LogicalName="voice.v0600.mp3" />
+    <EmbeddedResource Include="voice.v0630.mp3" LogicalName="voice.v0630.mp3" />
+    <EmbeddedResource Include="voice.v0700.mp3" LogicalName="voice.v0700.mp3" />
+    <EmbeddedResource Include="voice.v0730.mp3" LogicalName="voice.v0730.mp3" />
+    <EmbeddedResource Include="voice.v0800.mp3" LogicalName="voice.v0800.mp3" />
+    <EmbeddedResource Include="voice.v0830.mp3" LogicalName="voice.v0830.mp3" />
+    <EmbeddedResource Include="voice.v0900.mp3" LogicalName="voice.v0900.mp3" />
+    <EmbeddedResource Include="voice.v0930.mp3" LogicalName="voice.v0930.mp3" />
+    <EmbeddedResource Include="voice.v1000.mp3" LogicalName="voice.v1000.mp3" />
+    <EmbeddedResource Include="voice.v1030.mp3" LogicalName="voice.v1030.mp3" />
+    <EmbeddedResource Include="voice.v1100.mp3" LogicalName="voice.v1100.mp3" />
+    <EmbeddedResource Include="voice.v1130.mp3" LogicalName="voice.v1130.mp3" />
+    <EmbeddedResource Include="voice.v1200.mp3" LogicalName="voice.v1200.mp3" />
+    <EmbeddedResource Include="voice.v1230.mp3" LogicalName="voice.v1230.mp3" />
+    <EmbeddedResource Include="voice.v1300.mp3" LogicalName="voice.v1300.mp3" />
+    <EmbeddedResource Include="voice.v1330.mp3" LogicalName="voice.v1330.mp3" />
+    <EmbeddedResource Include="voice.v1400.mp3" LogicalName="voice.v1400.mp3" />
+    <EmbeddedResource Include="voice.v1430.mp3" LogicalName="voice.v1430.mp3" />
+    <EmbeddedResource Include="voice.v1500.mp3" LogicalName="voice.v1500.mp3" />
+    <EmbeddedResource Include="voice.v1530.mp3" LogicalName="voice.v1530.mp3" />
+    <EmbeddedResource Include="voice.v1600.mp3" LogicalName="voice.v1600.mp3" />
+    <EmbeddedResource Include="voice.v1630.mp3" LogicalName="voice.v1630.mp3" />
+    <EmbeddedResource Include="voice.v1700.mp3" LogicalName="voice.v1700.mp3" />
+    <EmbeddedResource Include="voice.v1730.mp3" LogicalName="voice.v1730.mp3" />
+    <EmbeddedResource Include="voice.v1800.mp3" LogicalName="voice.v1800.mp3" />
+    <EmbeddedResource Include="voice.v1830.mp3" LogicalName="voice.v1830.mp3" />
+    <EmbeddedResource Include="voice.v1900.mp3" LogicalName="voice.v1900.mp3" />
+    <EmbeddedResource Include="voice.v1930.mp3" LogicalName="voice.v1930.mp3" />
+    <EmbeddedResource Include="voice.v2000.mp3" LogicalName="voice.v2000.mp3" />
+    <EmbeddedResource Include="voice.v2030.mp3" LogicalName="voice.v2030.mp3" />
+    <EmbeddedResource Include="voice.v2100.mp3" LogicalName="voice.v2100.mp3" />
+    <EmbeddedResource Include="voice.v2130.mp3" LogicalName="voice.v2130.mp3" />
+    <EmbeddedResource Include="voice.v2200.mp3" LogicalName="voice.v2200.mp3" />
+    <EmbeddedResource Include="voice.v2230.mp3" LogicalName="voice.v2230.mp3" />
+    <EmbeddedResource Include="voice.v2300.mp3" LogicalName="voice.v2300.mp3" />
+    <EmbeddedResource Include="voice.v2330.mp3" LogicalName="voice.v2330.mp3" />
+    <EmbeddedResource Include="YunCal.longrl.dll" LogicalName="YunCal.longrl.dll" />
+    <EmbeddedResource Include="tts.msvcp140.dll" LogicalName="tts.msvcp140.dll" />
+    <EmbeddedResource Include="tts.vcruntime140.dll" LogicalName="tts.vcruntime140.dll" />
+    <EmbeddedResource Include="tts.vcruntime140_1.dll" LogicalName="tts.vcruntime140_1.dll" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.Speech"><HintPath>libs\System.Speech.dll</HintPath></Reference>
+    <Reference Include="NAudio.Core"><HintPath>libs\NAudio.Core.dll</HintPath></Reference>
+    <Reference Include="NAudio.WinMM"><HintPath>libs\NAudio.WinMM.dll</HintPath></Reference>
+    <Reference Include="NAudio.Wasapi"><HintPath>libs\NAudio.Wasapi.dll</HintPath></Reference>
+    <Reference Include="NAudio"><HintPath>libs\NAudio.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

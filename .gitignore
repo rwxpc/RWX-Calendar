@@ -1,0 +1,14 @@
+# 构建产物（可重新生成，不进仓库）
+**/bin/
+**/obj/
+任我行日历win10-源码/publish/
+
+# 本地临时与备份
+_work/
+*.bak
+*.bak-*
+*.exe.bak*
+*.tmp
+*.log
+
+# 说明：根目录的旧版 Calendar.EXE 等历史二进制、以及发布用 exe 由提交命令显式指定

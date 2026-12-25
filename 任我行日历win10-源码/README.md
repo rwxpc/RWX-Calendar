@@ -1,0 +1,83 @@
+# 任我行日历win10 1.0.3（源码工程）
+
+基于「龙日历win10.exe」（v6.8.7，.NET 8 WinForms 单文件）反编译工程重构，
+按 5 张界面截图融合「多功能日历」的**日程**与**桌面事项清单**功能。
+
+## 构建与发布（单文件）
+
+```bash
+dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-contained false \
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+# 产物: publish/任我行日历win10.exe（约 5.4MB，需系统已装 .NET 8 Desktop Runtime）
+```
+
+依赖：.NET 8 SDK + WindowsDesktop 8.0 运行时；`libs/` 内备齐 NAudio / System.Speech 等 DLL。
+图标：`app.ico`（=Calendar.ico）；关于窗口显示「任我行日历win10 1.0.3 · 作者/版权 任我行电脑工作室」。
+
+## 已实现的融合功能（对应截图）
+
+| 文件 | 内容 |
+| --- | --- |
+| `YunCal/CalendarPanel.cs` | **日期右键菜单**（截图1）：`设置日程` / `查看当日日程` / `回到今天`（`DayMenu`，tab0 日期格上右键触发） |
+| `YunCal/SchedulePanel.cs` | **日程面板**（截图2/3）：日期标题+农历/节日副标；时间输入(HH:mm:ss，可勾全天)、颜色下拉(蓝红橙绿紫灰)、内容输入(必填)、添加；「全部日程·按时间排序」列表（当日分组、色条、时间、标题、删除×，双击编辑） |
+| `YunCal/ScheduleReminderForm.cs` | **日程提醒窗口**（截图4）：逐条 [发送到清单][稍后10分钟][确认完成]；底部 [全部稍后10分钟][全部完成]；稍后/已完成状态记忆；`ScheduleLog` 完成后归档到 `schedule-log.json` |
+| `YunCal/DeskTodoForm.cs` | **桌面事项清单窗口**（截图5）：标题栏 [顶][导出][+][↑][↓][✕]；条目列表（双击编辑）、双击空白新增、底部提示条、可拖动/拉伸；导出 txt 到桌面 |
+| `YunCal/ScheduleBridge.cs` | 日程 ↔ 事项 双向关联：`SendToTodo`（写入 TodoStore，Title=「标题（日期 星期 时间）」，记录关联）；`CreateEventFromTodo` |
+| `YunCal/TodoEditForm.cs` | 事项编辑/新增对话框（标题/备注/截止/优先级/重要） |
+| `YunCal/CalEvent.cs` / `TodoItem.cs` | 融合字段：日程 `Color`（颜色）、`State`（pending/done）、`TodoId`（关联事项）；事项 `EventId`/`Source`；旧数据兼容 |
+| `YunCal/AppCore.cs` | 菜单入口「日程面板」「桌面事项清单」；`CheckReminders` 到点改弹 `ScheduleReminderForm`（稍后/已完成后不重复弹） |
+| `YunCal/Paths.cs` | 数据目录 `%APPDATA%\RWXCalendarWin10`（与 win7 版 / 龙日历隔离） |
+| `YunCal/Program.cs` 等 | 单实例互斥体/事件/共享内存改 `RWXCalendarWin10_*`，避免与本机龙日历冲突 |
+
+## 数据兼容
+
+- 沿用龙日历的 `events.json` / `todos.json` 结构，新增字段均有默认值；
+- 日程完成后写 `schedule-log.json`；发送到清单后 `TodoItem.Source="event"`。
+
+## 2026-12-25 修复记录（2.0.0 修订）
+
+| 问题 | 根因 | 修复 |
+| --- | --- | --- |
+| 日程到点没有右下角弹窗 | `Remind` 是 `[JsonIgnore]` 且日程面板新建日程没设 `Remind=true`；`CheckReminders` 也不检查 `Remind`，`Fired` 已记录却因条件不满足而 `continue` | `CalEvent.Remind` 改为可序列化字段（默认 `true`）；`CheckReminders` 到点把 `Remind=true` 并跳过 `State=done`；`ScheduleReminderForm` 改为 **右下角** 弹出并按屏工作区定位；`ShowFor` 合并多条提醒；新增稍后提醒队列（`TakeDueSnoozes` 每秒轮询）；到点只弹新窗口，删掉会叠加的旧 ReminderToast |
+| 桌面事项清单窗口打不开（"代码不全"） | ① `DoAction` 的 `"desktodo"`（长度 8）被错放进 `case 6` 分支，菜单永远走不到；② `ResizeGrip` 构造里 `BackColor = Color.Transparent` 抛 `ArgumentException`，窗口构造即崩 | `desktodo` 移入 `case 8` 的 `d` 分支（与 `datetime` 合并）；`schedule` 同样从 `case 7` 移入 `case 8`；`ResizeGrip.BackColor` 改用窗口背景色；`TodoEditForm` 标题 `isNew` 被覆盖的 bug 修正；`TodoStore.Changed` 触发清单自动刷新；删除 `Row` 里重复的 `MouseDoubleClick` |
+| 时钟样式没完全替换系统时钟 | 系统时钟模式靠 `longrl4.dll` 钩 `GetTimeFormatW/GetDateFormatW` 自定义文字，**Win11 新任务栏（XAML）不调用这两个 API**，系统仍显示默认 `HH:mm:ss` | `SysClock.Apply` 在 `Win11Native()` 时调用新增的 `ApplyWin11Formats`：把自定义两行格式写入 `HKCU\Control Panel\International` 的 `sShortTime/sTimeFormat/sShortDate` 并广播 `WM_SETTINGCHANGE`（原值记入 `S.SysBackup`，退出/还原时走 `RestoreFormats`）；`ClockRect` 在 Win11 下把命中矩形放宽到「时钟文字+图标」整块，左键/右键点时钟均命中本程序 |
+
+验证（本机 Win11）：到点提醒弹右下角窗口（实测 20 秒后自动弹出）；`todos.json` 写入正常、`+` 新增/导出/列表都可用；系统时钟显示 `11:30 周五 / 12月25日 十七 ☁` 两行自定义样式；右键点时钟弹出本程序菜单（含「桌面事项清单」入口）；左键点时钟弹出日历面板。
+
+## 2026-12-25 第二轮修复（样式/误触拖动/首次位置 + 到点弹窗）
+
+| 问题 | 根因 | 修复 |
+| --- | --- | --- |
+| 桌面事项清单显示不全 | ① 提示条 `_hint` 先于 `Dock=Fill` 的 `_list` 加入 `Controls`，被列表整块盖住不可见；② 标题栏按钮用固定坐标+`AutoSize`，「导出」被裁成「导」、右端按钮贴边溢出；③ 行内删除 `✕` 写死 `x=290` 在 320 宽窗口越界；④ 无边框窗口无描边，看起来缺一圈；⑤ 提示条 `Dock=Bottom` 被拉成整条 | 重写 `DeskTodoForm`：按钮用固定尺寸并从右向左排布（`PlaceBarButtons`）；提示条居中固定尺寸 `220×26` 并 `BringToFront()`（`PlaceHint`）；行删除按钮锚定右侧、文本列自适应宽度；自绘 1px 淡蓝边框与斜纹缩放手柄 |
+| 鼠标经过清单窗口就吸附并拖动窗口 | 旧代码在标题栏 `bar` 上挂了 `MouseDown/MouseMove` 改 `Location`，却只在 `_hint.MouseUp` 复位 `_drag`；`_drag` 残留后鼠标只要在窗口上移动就持续改 `Location`（吸附式拖动） | 删除标题栏与提示条的拖动逻辑（仅保留右下角手柄拉伸），窗口位置固定；手柄改为 `Capture` + `OnMouseCaptureChanged` 复位，杜绝状态残留 |
+| 清单首次出现不在右上角 | `StartPosition = CenterScreen` | 改为 `Manual`，`OnShown` 里按**主屏工作区**右上角定位 `Location=(wa.Right-Width-12, wa.Top+12)`，并保证窗口不超出工作区 |
+| 到点日程偶尔不弹右下角窗口 / 仍弹旧的小提示条 | `CheckReminders` 只在 `now.Second % 5 == 0` 时处理 `EventStore` 日程，且 `Fired` 记录与窗口弹出耦合；`Ics.On` 分支到点仍弹 `ReminderToast` 叠加 | 新增 `CheckDueWindowReminders(now)` 每秒检查 `EventStore.All`（`Remind` 且非 `done`、`OccursOn(today)`、到点 10 分钟内），按 `Id|yyyy-MM-dd` 去重后统一 `ScheduleReminderForm.ShowFor` 并语音；`Ics` 到点也改走同一窗口；老 5 秒循环只登记 `Fired` |
+| 提醒窗口按钮可能越界/被裁 | 固定坐标写死；点击后立即 `Rebuild()` 在按钮自身事件里销毁自身；`Screen.FromPoint(Cursor.Position)` 跟随鼠标所在屏 | `PlaceFixed()` 按客户区重排关闭/音乐/列表/底部按钮；点击后 `BeginInvoke(Rebuild)` 延迟重建；`_openSlot()` 固定贴主屏工作区右下角，`Shown` 时再定位并 `Activate/BringToFront` |
+
+实机验证（Win11 1920×1080，本机）：
+- 菜单打开「桌面事项清单」→ 窗口 `(1588,12) 320×400`（工作区右上角，右边距 12、上边距 12）；四组标题栏按钮、居中提示条、右下角手柄、行尾 `✕` 全部完整可见，`导出` 不再被裁。
+- 鼠标扫过标题栏/底边并按住标题栏移动 120px：窗口坐标不变（hover 与按住拖动均 `MOVED=False`）。
+- 点击 `+` 弹出「新增事项」，输入并保存后列表出现条目、`todos.json` 写入；点击行尾 `✕` 条目删除；标题栏 `✕` 关闭窗口。
+- 日程到点（`12:00:18` 到点、`12:00:34` 窗口已弹出）：右下角 `(1438,640) 470×380` 弹出「日程提醒」，三条卡片按钮 + 底部两按钮齐全；点「确认完成」→ `State=done`、`schedule-log.json` 追加归档、窗口关闭；另一条到点后点「发送到清单」→ `todos.json` 出现带日期时间条目、窗口保留；点「稍后10分钟」→ 窗口关闭、日程保持 `pending`（稍后队列 10 分钟后重弹）。
+- 交付物：根目录 `任我行日历win10.exe`（5,431,138 字节，sha256 `f97d1809…`），旧版备份 `任我行日历win10.exe.bak-2.0.0-r1`。
+
+## 2026-12-25 第三轮改进（版本号 1.0.3）
+
+| 需求 | 改动文件 | 说明 |
+| --- | --- | --- |
+| 提醒弹窗：语音播完且用户未操作 → 循环提示音 | `YunCal/Chime.cs`、`YunCal/SoundQueue.cs`、`YunCal/ScheduleReminderForm.cs` | `Chime.StartLoopBeep/StopLoopBeep/SetLoopGate` 新增循环提示音（`SystemSounds.Asterisk`，1.6s 间隔，可取消）；`SoundQueue.Busy` 统计队列待办；提醒窗口 `ArmLoopBeep()` 在语音队列空闲后才放行提示音（最长等 90s）；用户任何操作/关闭窗口/稍后/发送/完成/静音即 `StopLoopBeep()` 停止 |
+| 发送到清单：按钮显示「已发送到清单」；再次弹窗不重复发送；同时弹出并置顶桌面事项清单 | `YunCal/ScheduleReminderForm.cs`、`YunCal/ScheduleBridge.cs`、`YunCal/AppCore.cs`、`YunCal/DeskTodoForm.cs` | `SendToTodo` 改为按 `TodoId`/`EventId`/`Note` 反查去重，发送后 `State="todo"`+`TodoId` 落盘；`IsSentToTodo(ev)` 判断是否已发送；已发送条目的按钮文案「已发送到清单」且禁用；`CheckDueWindowReminders` 跳过 `State=="todo"`/已发送/已完成/已稍后；点击发送后 `DeskTodoForm.ShowOnce(S, bringToFront:true)` 弹清单并 `SetForegroundWindow`+`BringToFront` |
+| 排序：先按等级，再按最新加入且无等级的排最上 | `YunCal/TodoStore.cs` | `Sorted` 改为 `Done → Priority 降序 → (Created>0?Created:Updated) 降序 → 截止日期`；桌面事项清单与「待办」页共用该排序 |
+| 清单提示条：无边框、灰色半透明、置于弹窗下方 | `YunCal/DeskTodoForm.cs` | 新增 `HintLabel` 自绘控件（无边框、淡灰半透明底 `ARGB(215,245,247,250)` + 半透明灰字），`PlaceHint()` 贴窗口底部居中（`高度-26-10`）并 `BringToFront()` |
+| 日程视图悬停显示完整内容预览 | `YunCal/ViewsForm.cs` | 新增 `PreviewTip` 浮窗（`WS_EX_NOACTIVATE` 不抢焦点）+ `HoverInfo`；周视图每次 `Paint` 重建 `_weekHits` 命中表，`_hoverTimer`（160ms 轮询）+ `MouseMove` 双通道判断悬停；`ShowTip` 在鼠标旁显示标题/时间/重复/来源/备注并自动避开屏幕边缘；「日程列表」页 `ListHover` 同样支持悬停行预览 |
+| 常规对话框默认勾选「开机自动启动」 | `YunCal/AppSettings.cs` | `FixAutoStartPath()` 在无 `Run\YunCal` 记录（首次运行）时调用 `AutoStart = true` 写入自启并打开 `StartupApproved`；常规页 `_startup.Checked = AppSettings.AutoStart` 即默认勾选 |
+| 「关于」新增「最新版检查」按钮 | `YunCal/AboutForm.cs` | 新增 `UpdateChecker`（依次查 GitHub `rwxpc/RWX-Calendar` 的 `releases/latest` → `releases` → `tags` → 仓库信息，版本比较及页面链接）；关于窗口底部加「检查最新版」按钮与结果标签（发现新版本可点击打开发布页） |
+| 版本号改 1.0.3 | `Properties/AssemblyInfo.cs` | `AssemblyVersion 1.0.3.0` / `FileVersion 1.0.3.0` / `InformationalVersion 1.0.3` |
+
+实机验证（Win11 1920×1080）：
+- 到点弹「日程提醒」→ 点「发送到清单」→ 按钮变「已发送到清单」（禁用），同时「桌面事项清单」窗口弹出并置顶；再点无效不重复写入（`todos` 仅 1 条）。
+- 清单窗口排序：`高等级 → 中等级 → 低等级 → 无等级(最新在前)`；提示条变为无边框灰色半透明并位于窗口底部。
+- 日程视图「日程列表」页悬停行出现完整内容预览浮窗（周视图命中代码同一套，已接入 `_hoverTimer` 轮询兜底）。
+- 关于窗口显示「版本 1.0.3」与「检查最新版」按钮；本机点检查因 github 未建仓库/网络受限提示「仓库尚未创建或暂无发布（rwxpc/RWX-Calendar）」，联网正常时会显示最新版本。
+
+交付：根目录 `任我行日历win10.exe`（5,447,522 字节，sha256 `c6fc63bb…`）；旧版备份 `任我行日历win10.exe.bak-1.0.3-r0`。GitHub 仓库 `rwxpc/RWX-Calendar` 尚未创建，待后续同步。
