@@ -781,6 +781,11 @@ internal sealed class AppCore : ApplicationContext
 				List<CalEvent> snoozes = ScheduleReminderForm.TakeDueSnoozes();
 				if (snoozes.Count > 0)
 				{
+					// 稍后重弹：同样先语音后弹窗，语音播完后由弹窗里的循环提示音接力
+					foreach (CalEvent sv in snoozes)
+					{
+						if (TimeSpan.TryParse(sv.Time, out TimeSpan st)) SpeakReminder($"日程提醒，现在是{SpokenTime(st)}，{sv.Title}。");
+					}
 					ScheduleReminderForm.ShowFor(S, snoozes);
 				}
 				AlarmService.TimerTick(S);
@@ -2296,8 +2301,10 @@ internal sealed class AppCore : ApplicationContext
 				if (!_dueShown.Contains(key))
 				{
 					_dueShown.Add(key);
-					ScheduleReminderForm.ShowFor(S, new List<CalEvent> { item3 });
+					// 先播语音，再弹窗口：ScheduleReminderForm.ShowFor 会立即启动「语音播完后的循环提示音」，
+					// 若先弹窗再说话，ArmLoopBeep 的门控还没看到语音排队就会抢跑响一声。
 					SpeakReminder($"日程提醒，现在是{SpokenTime(result)}，{item3.Title}。");
+					ScheduleReminderForm.ShowFor(S, new List<CalEvent> { item3 });
 				}
 			}
 		}
@@ -2448,8 +2455,9 @@ internal sealed class AppCore : ApplicationContext
 				continue;
 			}
 			_dueShown.Add(key);
-			ScheduleReminderForm.ShowFor(S, new List<CalEvent> { ev });
+			// 先播语音再弹窗（顺序原因见 Clock 的 ICS 分支）：循环提示音的门控才能看到「语音还在播」
 			SpeakReminder($"日程提醒，现在是{SpokenTime(t)}，{ev.Title}。");
+			ScheduleReminderForm.ShowFor(S, new List<CalEvent> { ev });
 		}
 		if (_dueShown.Count > 500)
 		{

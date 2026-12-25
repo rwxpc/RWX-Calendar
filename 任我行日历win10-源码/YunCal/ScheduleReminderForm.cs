@@ -33,20 +33,45 @@ public sealed class ScheduleReminderForm : Form
 
     /// <summary>循环提示音状态：语音播完后开始循环，直到用户操作/关闭窗口/静音。</summary>
     private static bool _loopWanted;
+    /// <summary>用户已做过操作（确认完成/稍后/发送/全部等）→ 本次弹窗不再自动重启循环（按钮点击后 Rebuild 会重新 Arm，需抑制）。</summary>
+    private static bool _loopSuppressed;
     private static readonly object _loopLk = new object();
 
+    /// <summary>用户操作：永久停掉本次弹窗的循环，直到下一次新弹窗（ShowFor 新建窗口）才重新允许。</summary>
     public static void StopLoopBeep()
     {
-        lock (_loopLk) { _loopWanted = false; }
+        lock (_loopLk) { _loopWanted = false; _loopSuppressed = true; }
         Chime.StopLoopBeep();
     }
 
-    /// <summary>开始循环提示音。先等语音播完（isVoiceBusy 返回 false）才开始，避免把语音覆盖掉。</summary>
+    /// <summary>
+    /// 真正「语音还在播」的判定：只看正在播的语音本体（SoundQueue 待办任务 + 正在播的语音音频/朗读），
+    /// 不再用 Chime.Busy —— 它把 ChimePending（整点报时排队）、LiveBgm（背景音乐）、SAPI(报时) 也算忙，
+    /// 这些状态可能长期挂着，会把循环提示音一直门控住（听感就是「语音播完也不响」）。
+    /// </summary>
+    private static bool VoiceStillPlaying()
+    {
+        try
+        {
+            if (SoundQueue.Busy) return true;          // 队列里还有没播的语音/提示音任务（含正在播的）
+            if (Chime.VoiceBusyNow) return true;       // 正在播语音音频（WaveOut Kind.Queue）
+            if (Chime.SpeechBusyNow) return true;      // 正在走 SAPI 同步朗读（离线语音路径）
+        }
+        catch { }
+        return false;
+    }
+
+    /// <summary>开始循环提示音。先等语音播完（VoiceStillPlaying 返回 false）才开始，避免把语音覆盖掉。</summary>
     public static void StartLoopBeep(Func<bool> isVoiceBusy)
     {
-        lock (_loopLk) { _loopWanted = true; }
+        lock (_loopLk)
+        {
+            // 用户已经操作过（点了按钮）→ 本次弹窗不再自动重启循环
+            if (_loopSuppressed) return;
+            _loopWanted = true;
+        }
         DateTime start = DateTime.Now;
-        // 放行条件：窗口还在提醒（_loopWanted）、未静音、语音已播完（最多等 90 秒）
+        // 放行条件：窗口还在提醒（_loopWanted）、未静音、语音已播完（若语音一直不结束，90 秒后也强制开始，避免永远不响）
         Chime.SetLoopGate(() =>
         {
             lock (_loopLk)
@@ -135,9 +160,15 @@ public sealed class ScheduleReminderForm : Form
         if (_open != null && !_open.IsDisposed)
         {
             // 已开着：合并新日程（同 Id 去重），并重新贴到右下角
+            bool added = false;
             foreach (CalEvent e in events)
             {
-                if (!_open._items.Any(x => x.Id == e.Id)) _open._items.Add(e);
+                if (!_open._items.Any(x => x.Id == e.Id)) { _open._items.Add(e); added = true; }
+            }
+            // 若合并进的是「新到点的日程」（用户并没有对这次提醒操作）→ 恢复循环提示音
+            if (added)
+            {
+                lock (_loopLk) { _loopSuppressed = false; }
             }
             _open._openSlot();
             _open.Rebuild();
@@ -145,6 +176,8 @@ public sealed class ScheduleReminderForm : Form
             _open.Activate();
             return;
         }
+        // 新的一次弹窗：允许再次循环提示音（清掉上一次弹窗里用户操作造成的抑制）
+        lock (_loopLk) { _loopSuppressed = false; _loopWanted = false; }
         _open = new ScheduleReminderForm(s, events);
         _openAt = DateTime.Now;
         _open.Show();
@@ -195,7 +228,11 @@ public sealed class ScheduleReminderForm : Form
         _music.Text = "♫"; _music.ForeColor = Color.Gray; _music.AutoSize = true; _music.Location = new Point(360, 10); _music.Cursor = Cursors.Hand;
         _closeX.Text = "✕"; _closeX.ForeColor = Color.Gray; _closeX.AutoSize = true; _closeX.Location = new Point(430, 10); _closeX.Cursor = Cursors.Hand;
         _closeX.Click += (object? _, EventArgs _) => { StopLoopBeep(); Close(); };
-        _music.Click += (object? _, EventArgs _) => { try { SoundQueue.Beep(System.Media.SystemSounds.Asterisk); } catch { } };
+        // ♫ 按钮：用户主动试听一声提示音（先停循环，避免循环提示音与这声重叠）
+        _music.Click += (object? _, EventArgs _) =>
+        {
+            try { Chime.StopLoopBeep(); SoundQueue.Beep(System.Media.SystemSounds.Asterisk); } catch { }
+        };
 
         _list.Location = new Point(10, 40);
         _list.Size = new Size(450, 250);
@@ -390,7 +427,7 @@ public sealed class ScheduleReminderForm : Form
     {
         try
         {
-            StartLoopBeep(() => { try { return Chime.Busy || SoundQueue.Busy; } catch { return false; } });
+            StartLoopBeep(VoiceStillPlaying);
         }
         catch { }
     }

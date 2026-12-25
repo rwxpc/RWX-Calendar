@@ -1,4 +1,4 @@
-# 任我行日历win10 1.0.5（源码工程）
+# 任我行日历win10 1.0.6（源码工程）
 
 基于「龙日历win10.exe」（v6.8.7，.NET 8 WinForms 单文件）反编译工程重构，
 按 5 张界面截图融合「多功能日历」的**日程**与**桌面事项清单**功能。
@@ -120,3 +120,25 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 | Win7 时钟替换仍不完整 | `YunCal/SysClock.cs`、`YunCal/TaskbarClock.cs` | 理由：系统格式只能渲染「两行普通文字」，Win7 的 `TrayClockWClass` 在仅写 `sShortTime/sShortDate` 时会把自定义文本拆得面目全非（用户见「只剩云」）。改为：Win7 经典任务栏一律用**覆盖窗（`YunCalClock`，TOPUP 无激活窗口）**在 系统时钟上方 自绘完整样式（与龙日历 3.2 一致），`Apply` 跳过系统格式写入并还原旧残留，`UpdateIcon` 在经典任务栏隐藏独立图标窗；不注入 explorer（关机不崩） |
 | 「检查更新」提示「仓库尚未创建或暂无发布」 | `YunCal/AboutForm.cs` | ① 原因是仓库被设为 private → 匿名 API 一律 404（GitHub 对私有仓不暴露存在性）；已将仓库设为 public。② 请求改用 `SocketsHttpHandler{UseProxy=false}` 直连（不受系统代理/WinHTTP 干扰）；③ 只有 GitHub 明确返回 `Not Found` 才提示「未发布」，其他 404/超时按网络错误提示；④ API 不通时退回抓 releases 页面 HTML 的 tag；⑤ 错误提示更具体（超时/代理/解析失败） |
 | 版本号与发行 | `Properties/AssemblyInfo.cs` | 1.0.4 → **1.0.5**（AssemblyVersion/FileVersion 1.0.5.0、InformationalVersion 1.0.5）；推送 main、标签 v1.0.5、GitHub Release 并上传 exe |
+
+## 2026-12-25 第七轮修复（1.0.6：日程提醒「语音播完后循环提示音」不生效）
+
+**现象**：定时日程到点 → 右下角「日程提醒」弹窗出现 → 语音播完后，若用户不做任何操作，本应持续循环播放提示音，但实际听不到循环。
+
+**排查到的根因（多处叠加）**：
+1. **通道冲突（主因）**：循环提示音用 `SystemSounds.Asterisk.Play()`（winmm PlaySound 通道），而 `Chime.Finish()` 在每次释放播放资源时会调用 `PlaySound(IntPtr.Zero, IntPtr.Zero, 0)` 停掉当前系统声音 —— 语音刚播完那一瞬间正好把循环提示音一并掐断。
+2. **门控被长期挂起**：`ArmLoopBeep()` 用 `Chime.Busy || SoundQueue.Busy` 判断「语音是否播完」，而 `Chime.Busy` 在 `ChimePending>0`（整点报时排队）、`_sapiBusy>0`、`LiveBgm`（背景音乐）忙时都返回 true —— 这些状态可能长期挂着（例如在线 EdgeTTS 失败后走离线 SAPI、LiveBusy 未清），循环就一直被门控拦住。
+3. **启动顺序竞态**：`AppCore` 里 `ShowFor()` 先弹窗（立即 `ArmLoopBeep`）、后 `SpeakReminder()` 才把语音入队，门控首次判定时语音还没排进队列，循环抢在语音前响一声/或误判已完成。
+4. **重复启动**：`ScheduleReminderForm` 构造与 `Shown` 各调一次 `Rebuild()`，`ArmLoopBeep` 被触发两次，循环线程被重复创建/覆盖。
+5. **用户操作后被 Rebuild 重新武装**：点「稍后/完成/发送」→ `StopLoopBeep()` → `BeginInvoke(Rebuild)` → 又 `ArmLoopBeep()`，循环被重新启动（越点越响）。
+
+**修复**：
+- `Chime.cs`：循环提示音改为**自合成 WAV（两声短促「叮叮」≈0.39s）+ 独立 `WaveOutEvent`** 在专属后台线程播放；完全不经过 `Chime._cur` / `PlaySound` / `SystemSounds`，既不会被 `Chime.Finish` 掐断，也不打断正在进行的语音/报时/闹钟/秒嘀声。`StartLoopBeep` 加幂等（已在跑则不重启）；`StopLoopBeep` → `StopLoopThread` 拆开，启动时不再清 `_loopGate`。
+- `Chime.cs`：新增 `VoiceBusyNow`（正在播语音音频 `Kind.Queue`）、`SpeechBusyNow`（SAPI 同步朗读 `_syncSapi>0`）。
+- `ScheduleReminderForm.cs`：新增 `VoiceStillPlaying()`（只查 `SoundQueue.Busy || Chime.VoiceBusyNow || Chime.SpeechBusyNow`，不再用 `Chime.Busy`）；新增 `_loopSuppressed`：用户点任意按钮（稍后/完成/发送/关闭/全部）后本次弹窗不再自动重启循环，直到下一次新弹窗（`ShowFor` 新建窗口）才恢复；`ShowFor` 合并到新日程时解除抑制。
+- `AppCore.cs`：三处 `ShowFor` 与 `SpeakReminder` 的调用顺序改为**先语音后弹窗**（ICS 到点 / 普通日程到点 / 稍后重弹），并在稍后重弹时也补一句语音。
+- 诊断日志：`error.log` 会记录「提醒循环提示音：线程已启动」「第 N 次发声」（可据此确认循环在工作）。
+
+**实机验证（Win11 1920×1080）**：植入 40 秒后到点的日程 → 到点弹窗 → 语音播完（离线路径约 9 秒）后循环开始：日志依次出现 `第 1 次发声`(17:55:25) → `第 2 次`(17:55:27) → `第 3 次` → `第 10 次`(17:55:44) → `第 20 次`(17:56:04)，每约 2 秒一次；点「确认完成」窗口关闭后不再有新的发声记录（循环停止）。测试日程已清理、用户数据已还原。
+
+**影响范围**：`Chime.cs`（循环提示音实现）、`ScheduleReminderForm.cs`（ArmLoop 门控与抑制）、`AppCore.cs`（3 处调用顺序）。其它提示音（到点语音 `SoundQueue.Speak`、报警提示 `SoundQueue.Beep(SystemSounds.Exclamation)`、倒计时结束音 `AlarmService.PlayCountdownSound`、计时器秒嘀声 `Chime.PlayWav`、整点报时 `Chime.PlayTime`、闹钟 `AlarmRingForm`）均未改其播放通道，且与新的循环提示音（独立 WaveOut）互不阻塞、互不打断。

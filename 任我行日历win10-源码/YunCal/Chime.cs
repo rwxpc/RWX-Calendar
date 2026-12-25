@@ -93,6 +93,15 @@ public static class Chime
 		}
 	}
 
+	/// <summary>当前是否有「语音音频」正在播（WaveOut 播放中的语音，非报时/背景音乐）。</summary>
+	public static bool VoiceBusyNow => CurIs(Kind.Queue);
+
+	/// <summary>当前是否正在走 SAPI 同步朗读（离线语音路径，由 SoundQueue → SpeakSync 触发）。</summary>
+	public static bool SpeechBusyNow => _syncSapi > 0;
+
+	/// <summary>当前是否正在播报时/背景音乐（Chime 类音频）。</summary>
+	public static bool ChimeKindBusy => CurIs(Kind.Chime) || Live();
+
 	public static bool Busy
 	{
 		get
@@ -678,7 +687,21 @@ public static class Chime
 		}
 	}
 
-	// ===== 提醒循环提示音（2026-12-25 新增）：语音播完后若用户未操作，循环播放提示音直到关闭窗口 =====
+	// ===== 提醒循环提示音（2026-12-25 修订）：语音播完后若用户未操作，循环播放提示音直到关闭窗口 =====
+	//
+	// 旧实现用 SystemSounds.Asterisk.Play()，问题有三：
+	//   1) SystemSounds 走的是 winmm PlaySound 通道，与 Chime 的 PlaySound 备用路径共享同一句柄；
+	//      Chime.Finish 在释放缓冲区时会调用 PlaySound(IntPtr.Zero, ...) 停掉当前系统声音，
+	//      语音刚播完的那一瞬间恰好把循环提示音一并掐断（听感就是「没有循环」）。
+	//   2) 旧实现把「语音是否还在播」的判断写成了 Chime.Busy || SoundQueue.Busy，
+	//      Chime.Busy 在 ChimePending>0、SAPI 忙、LiveBgm 忙时都返回 true，而这些状态可能长期挂着
+	//      （例如在线 EdgeTTS 失败后走离线 SAPI 的路径、或 LiveBusy 未清），循环就一直被门控住。
+	//   3) 每次循环都重新 Play 系统声音，与漏进来的其它提示音（报警声、倒计时提示音、秒嘀声）互相抢占、
+	//      互相打断，听不到连续节奏。
+	//
+	// 新实现：提示音由本类自己合成一段 WAV（两声清脆短音），用独立的 WaveOutEvent 在专属线程上播放，
+	// 完全不经过 Chime._cur / PlaySound / SystemSounds，因此不会被 Chime.Finish 掐断，
+	// 也不会打断正在进行的语音/报时/闹钟（它们各自用自己的播放通道）。
 
 	private static CancellationTokenSource _loopCts;
 
@@ -688,6 +711,7 @@ public static class Chime
 
 	private static Func<bool> _loopGate;
 
+	/// <summary>循环提示音是否正在响（正在等待下一次发声或正在发声都算 true）。</summary>
 	public static bool LoopActive
 	{
 		get
@@ -705,10 +729,76 @@ public static class Chime
 		_loopGate = gate;
 	}
 
-	/// <summary>循环播放提示音（SystemSounds.Asterisk），直到 shouldStop 返回 true 或调用 StopLoopBeep。</summary>
+	/// <summary>生成循环提示音（两声短促的「叮叮」，约 0.5 秒），避免每次播放都读磁盘/解系统声音。</summary>
+	private static byte[] BuildLoopBeepWav()
+	{
+		const int rate = 22050;
+		const int toneMs = 120;
+		const int gapMs = 90;
+		const int tailMs = 60;
+		int totalMs = toneMs * 2 + gapMs + tailMs;
+		int total = rate * totalMs / 1000;
+		short[] pcm = new short[total];
+		void AddTone(int startMs, double freq, double amp)
+		{
+			int start = rate * startMs / 1000;
+			int n = rate * toneMs / 1000;
+			for (int i = 0; i < n && start + i < total; i++)
+			{
+				// 衰减包络（前 8ms 起音，随后线性衰减到 0），稍微柔和不刺耳
+				double t = (double)i / n;
+				double env = (t < 0.1 ? t / 0.1 : 1.0 - (t - 0.1) / 0.9);
+				if (env < 0) env = 0;
+				double s = Math.Sin(2 * Math.PI * freq * i / rate) * amp * env;
+				pcm[start + i] = (short)Math.Clamp((int)(s * 32767), -32768, 32767);
+			}
+		}
+		AddTone(0, 1318.5, 0.55);          // E6
+		AddTone(toneMs + gapMs, 1760.0, 0.55); // A6
+		MemoryStream ms = new MemoryStream();
+		BinaryWriter writer = new BinaryWriter(ms);
+		writer.Write("RIFF"u8.ToArray());
+		writer.Write(36 + total * 2);
+		writer.Write("WAVEfmt "u8.ToArray());
+		writer.Write(16);
+		writer.Write((short)1);
+		writer.Write((short)1);
+		writer.Write(rate);
+		writer.Write(rate * 2);
+		writer.Write((short)2);
+		writer.Write((short)16);
+		writer.Write("data"u8.ToArray());
+		writer.Write(total * 2);
+		foreach (short v in pcm) writer.Write(v);
+		writer.Flush();
+		return ms.ToArray();
+	}
+
+	private static byte[] _loopWav;
+
+	/// <summary>
+	/// 循环播放提示音，直到 shouldStop 返回 true（或 _loopGate 返回 false）或调用 StopLoopBeep。
+	/// 每次发声都在独立的 WaveOutEvent 上同步播完（约 0.5 秒），间隔约 1.6 秒一次，
+	/// 不依赖 Chime._cur / PlaySound / SystemSounds，避免与语音、报时、闹钟互相打断。
+	/// </summary>
 	public static void StartLoopBeep(Func<bool> shouldStop)
 	{
-		StopLoopBeep();
+		// 幂等：若上一代循环线程仍在跑（同一弹窗 Rebuild 会重复 Arm），不重启、只保留现有线程，
+		// 避免「线程已启动」重复、旧的 PlayLoopToneOnce 未结束就叠加第二路声音。
+		lock (_loopLock)
+		{
+			if (_loopCts != null && !_loopCts.IsCancellationRequested)
+			{
+				return;
+			}
+		}
+		// 只停旧的循环线程，不清 _loopGate（调用方一般已先 SetLoopGate；这里清掉会让门控丢失、循环立刻放行）
+		StopLoopThread();
+		if (_loopWav == null)
+		{
+			try { _loopWav = BuildLoopBeepWav(); } catch { _loopWav = null; }
+		}
+		Paths.Log("提醒循环提示音：线程已启动（语音播完后开始循环，每次间隔约 1.6 秒，直到用户操作或关闭窗口）");
 		CancellationTokenSource cts = new CancellationTokenSource();
 		lock (_loopLock)
 		{
@@ -716,8 +806,13 @@ public static class Chime
 		}
 		Thread t = new Thread(() =>
 		{
+			if (!cts.IsCancellationRequested)
+			{
+				Interlocked.Exchange(ref _loopBusy, 1);
+			}
 			try
 			{
+				int beepCount = 0;
 				while (!cts.IsCancellationRequested)
 				{
 					if (shouldStop != null && !shouldStop())
@@ -735,20 +830,18 @@ public static class Chime
 					}
 					if (gate && !cts.IsCancellationRequested)
 					{
-						Interlocked.Exchange(ref _loopBusy, 1);
-						try
+						PlayLoopToneOnce(cts.Token);
+						beepCount++;
+						if (beepCount <= 3 || beepCount % 10 == 0)
 						{
-							System.Media.SystemSounds.Asterisk.Play();
-						}
-						catch
-						{
+							Paths.Log($"提醒循环提示音：第 {beepCount} 次发声");
 						}
 					}
-					// 间隔 1.6 秒（放行条件不满足时每 400ms 检查一次，语音一结束马上开始）
-					int steps = gate ? 16 : 4;
+					// 语音还没播完时每 150ms 复查一次（一播完马上开始）；正常节奏每 1.6 秒响一次
+					int steps = gate ? 16 : 3;
 					for (int i = 0; i < steps && !cts.IsCancellationRequested; i++)
 					{
-						Thread.Sleep(100);
+						Thread.Sleep(gate ? 100 : 50);
 					}
 				}
 			}
@@ -757,7 +850,15 @@ public static class Chime
 			}
 			finally
 			{
-				Interlocked.Exchange(ref _loopBusy, 0);
+				// 只有当前这一代线程结束时才把 busy 清掉（防止旧线程 finally 把新线程的 busy 清零）
+				lock (_loopLock)
+				{
+					if (_loopCts == cts)
+					{
+						_loopCts = null;
+						Interlocked.Exchange(ref _loopBusy, 0);
+					}
+				}
 			}
 		})
 		{
@@ -767,21 +868,58 @@ public static class Chime
 		t.Start();
 	}
 
+	/// <summary>在当前线程同步播一遍循环提示音（独立 WaveOut，可被 ct 立刻打断）。</summary>
+	private static void PlayLoopToneOnce(CancellationToken ct)
+	{
+		byte[] wav = _loopWav;
+		if (wav == null) return;
+		WaveOutEvent wo = null;
+		WaveFileReader rd = null;
+		try
+		{
+			rd = new WaveFileReader(new MemoryStream(wav, writable: false));
+			wo = new WaveOutEvent { DesiredLatency = 120, NumberOfBuffers = 2 };
+			wo.Init(rd);
+			using (ct.Register(() =>
+			{
+				try { wo.Stop(); } catch { }
+			}))
+			{
+				wo.Play();
+				DateTime end = DateTime.Now.AddMilliseconds(Audio.Seconds(wav) * 1000.0 + 500.0);
+				while (wo.PlaybackState == PlaybackState.Playing && DateTime.Now < end && !ct.IsCancellationRequested)
+				{
+					Thread.Sleep(30);
+				}
+			}
+		}
+		catch
+		{
+		}
+		finally
+		{
+			try { wo?.Dispose(); } catch { }
+			try { rd?.Dispose(); } catch { }
+		}
+	}
+
+	/// <summary>只停掉当前的循环线程（不清门控条件），供 StartLoopBeep 重新开始时调用。</summary>
+	private static void StopLoopThread()
+	{
+		CancellationTokenSource cts;
+		lock (_loopLock)
+		{
+			cts = _loopCts;
+			_loopCts = null;
+		}
+		try { cts?.Cancel(); } catch { }
+		Interlocked.Exchange(ref _loopBusy, 0);
+	}
+
 	public static void StopLoopBeep()
 	{
 		_loopGate = null;
-		lock (_loopLock)
-		{
-			try
-			{
-				_loopCts?.Cancel();
-			}
-			catch
-			{
-			}
-			_loopCts = null;
-		}
-		Interlocked.Exchange(ref _loopBusy, 0);
+		StopLoopThread();
 	}
 
 	public static void Stop()
