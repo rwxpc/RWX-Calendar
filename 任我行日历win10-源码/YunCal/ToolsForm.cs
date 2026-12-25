@@ -217,6 +217,32 @@ public sealed class ToolsForm : Form
 
 	private bool _dQuadMode;
 
+	// 双击编辑辅助：记录第一次点击前的完成状态、对应事项、是否点在勾选框上
+	private bool _dBeforeClickDone;
+	private TodoItem _dBeforeClickItem;
+	private bool _dLastClickCheck;
+
+	/// <summary>
+	/// 判断鼠标位置是否落在 ListView 行的「勾选框」上。
+	/// WinForms 的 ListViewItem 没有暴露 StateIcon 矩形（ItemBoundsPortion.StateIcon 在 .NET 里公开枚举值不含它），
+	/// 用行左边界 + 行高推算：勾选框图标约 16px，位于行左侧约 4px 处，命中区间取 [左, 左+行高-4]。
+	/// </summary>
+	private static bool IsOnCheckBox(ListViewItem item, Point pt)
+	{
+		try
+		{
+			Rectangle b = item.Bounds;
+			if (b.Width > 0 && b.Height > 0)
+			{
+				return pt.Y >= b.Top && pt.Y < b.Bottom && pt.X >= b.Left && pt.X < b.Left + Math.Max(18, b.Height - 2);
+			}
+		}
+		catch
+		{
+		}
+		return pt.X >= 0 && pt.X < 24;
+	}
+
 	public event Action FestChanged;
 
 	public event Action CountdownChanged;
@@ -3610,6 +3636,8 @@ public sealed class ToolsForm : Form
 		});
 		_dList = MakeList(("待办", 360), ("截止", 100), ("优先级", 70), ("番茄", 60));
 		_dList.CheckBoxes = true;
+		_dList.HideSelection = false;
+		_dList.FullRowSelect = true;
 		ColMem.Attach(_dList, "todo", S);
 		_dQ = new ListBox[4];
 		_dQuad = new TableLayoutPanel
@@ -3730,12 +3758,42 @@ public sealed class ToolsForm : Form
 			_dView.Text = (_dQuadMode ? "列表" : "四象限");
 			FillTodos();
 		};
-		_dList.DoubleClick += (object? _, EventArgs _) =>
+		// 双击编辑（2026-12-25 恢复）：ListView 的 CheckBoxes 模式下，点到勾选框附近会切换「已完成」，
+		// 用户双击行内文字时第一下点击就可能被误勾选。这里：
+		//  - 只有点在勾选框矩形内才算「切换完成」；
+		//  - 双击（第二下 Clicks==2）非勾选区域 → 先把第一下误切换的状态还原，再弹「编辑待办」对话框。
+		_dList.MouseDown += (object? _, MouseEventArgs e) =>
 		{
-			TodoItem todoItem = Sel();
-			if (todoItem != null)
+			if (e.Button != MouseButtons.Left)
 			{
-				EditTodo(todoItem);
+				return;
+			}
+			ListViewHitTestInfo hit = _dList.HitTest(e.Location);
+			if (hit.Item == null || hit.Item.Tag is not TodoItem t)
+			{
+				return;
+			}
+			bool onCheck = IsOnCheckBox(hit.Item, e.Location);
+			if (e.Clicks == 1)
+			{
+				// 记录第一次点击之前的完成状态（供双击取消误勾选）
+				_dBeforeClickDone = t.Done;
+				_dBeforeClickItem = t;
+				_dLastClickCheck = onCheck;
+				return;
+			}
+			if (e.Clicks >= 2 && !onCheck && !_dLastClickCheck)
+			{
+				// 双击行内文字/空白：第一次点击若被系统改了 Done，还原
+				if (t.Done != _dBeforeClickDone && !ReferenceEquals(_dBeforeClickItem, null))
+				{
+					t.Done = _dBeforeClickDone;
+					t.DoneAt = t.Done ? DateTimeOffset.Now.ToUnixTimeMilliseconds() : 0;
+					t.Touch();
+					TodoStore.Save();
+					BeginInvoke(FillTodos);
+				}
+				EditTodo(t);
 			}
 		};
 		_dList.ItemChecked += (object? _, ItemCheckedEventArgs e) =>

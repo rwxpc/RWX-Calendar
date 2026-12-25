@@ -9,7 +9,7 @@ namespace YunCal;
 /// <summary>
 /// 任我行日历win10 · 日程提醒弹窗（右下角，对应截图 4）
 /// 顶部：喇叭图标 + 「日程提醒」+ 音乐 + 关闭
-/// 每条：彩色竖条 | 蓝色时间胶囊（日期 星期 时间）| 橙色标题 | 按钮 [发送到清单] [稍后10分钟] [确认完成]
+/// 每条：彩色竖条 | 蓝色时间胶囊（日期 星期 时间）| 橙色标题 | 按钮 [发送到待办事项] [稍后10分钟] [确认完成]
 /// 底部：[全部稍后 10 分钟] [全部完成]；状态栏提示「X 分钟后提醒：… · 完成后归档到日程日志」
 /// </summary>
 public sealed class ScheduleReminderForm : Form
@@ -325,7 +325,7 @@ public sealed class ScheduleReminderForm : Form
             bool sent = IsSentToTodo(ev);
             Button send = new Button
             {
-                Text = sent ? "已发送到清单" : "发送到清单",
+                Text = sent ? "已发送到待办事项" : "发送到待办事项",
                 AutoSize = true,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.White,
@@ -345,11 +345,11 @@ public sealed class ScheduleReminderForm : Form
                 TodoItem t = ScheduleBridge.SendToTodo(S, evRef);
                 if (t != null)
                 {
-                    _status.Text = "已发送到桌面事项清单：" + evRef.Title;
-                    send.Text = "已发送到清单";
+                    _status.Text = "已发送到待办事项：" + evRef.Title;
+                    send.Text = "已发送到待办事项";
                 }
                 send.Enabled = false;
-                // 发送的同时弹出桌面事项清单窗口并置顶
+                // 发送的同时弹出待办事项窗口并置顶
                 StopLoopBeep();
                 DeskTodoForm.ShowOnce(S, bringToFront: true);
             };

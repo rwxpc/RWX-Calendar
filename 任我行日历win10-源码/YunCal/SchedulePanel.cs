@@ -81,49 +81,79 @@ public sealed class SchedulePanel : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96f, 96f);
         Font = new Font(UiFont.Name, 9.5f);
-        ClientSize = new Size(420, 420);
-        MinimumSize = new Size(420, 320);
+        ClientSize = new Size(460, 500);
+        MinimumSize = new Size(460, 420);
         BackColor = Color.White;
         TopMost = true;
         try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath); } catch { }
 
-        _title.Font = new Font(UiFont.Name, 12f, FontStyle.Bold);
-        _title.AutoSize = true;
-        _title.Location = new Point(14, 12);
-        _sub.Font = new Font(UiFont.Name, 9f);
-        _sub.ForeColor = Color.FromArgb(140, 140, 140);
-        _sub.AutoSize = true;
-        _sub.Location = new Point(14, 36);
+        // ===== 2026-12-25 UI 优化：整体重排（统一留白 16px、明确层次：头部 → 输入卡片 → 分隔线 → 列表） =====
+        int padL = 16;
+        int padR = 16;
+        int innerW = ClientSize.Width - padL - padR;
 
-        _close.Text = "关闭";
-        _close.AutoSize = true;
-        _close.Location = new Point(352, 12);
+        // —— 头部：主标题（大号加粗）+ 副标题 + 关闭按钮，整块高度 64 ——
+        _title.Font = new Font(UiFont.Name, 13f, FontStyle.Bold);
+        _title.ForeColor = Color.FromArgb(30, 34, 44);
+        _title.AutoSize = true;
+        _title.Location = new Point(padL, 12);
+        _sub.Font = new Font(UiFont.Name, 9f);
+        _sub.ForeColor = Color.FromArgb(138, 145, 158);
+        _sub.AutoSize = true;
+        _sub.Location = new Point(padL + 1, 36);
+
+        _close.Text = "✕";
+        _close.Font = new Font(UiFont.Name, 10f);
+        _close.ForeColor = Color.FromArgb(120, 128, 140);
+        _close.AutoSize = false;
+        _close.Size = new Size(28, 28);
+        _close.Location = new Point(ClientSize.Width - padR - 28, 10);
+        _close.FlatStyle = FlatStyle.Flat;
+        _close.FlatAppearance.BorderSize = 0;
+        _close.BackColor = Color.White;
+        _close.Cursor = Cursors.Hand;
         _close.Click += (object? _, EventArgs _) => Close();
 
-        // 时间输入（HH:mm:ss，留空=全天）——直接用 DateTimePicker 自定义格式，带时钟图标
+        // —— 输入卡片：白底淡灰描边，顶部一行（时间 + 全天 + 颜色），第二行（内容 + 添加按钮）——
+        Panel card = new Panel
+        {
+            Location = new Point(padL, 66),
+            Size = new Size(innerW, 108),
+            BackColor = Color.FromArgb(250, 251, 253)
+        };
+        card.Paint += (object? _, PaintEventArgs e) =>
+        {
+            using Pen pen = new Pen(Color.FromArgb(228, 232, 240));
+            e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+        };
+
+        // 时间输入（HH:mm:ss，带时钟图标；全天勾选时禁用）
         _time.Format = DateTimePickerFormat.Custom;
         _time.CustomFormat = "HH:mm:ss";
         _time.ShowUpDown = true;
-        _time.Width = 150;
-        _time.Font = new Font(UiFont.Name, 10f);
-        _time.Location = new Point(14, 62);
+        _time.Width = 132;
+        _time.Font = new Font(UiFont.Name, 10.5f);
+        _time.Location = new Point(14, 12);
 
         _allDay.Text = "全天";
         _allDay.AutoSize = true;
-        _allDay.Location = new Point(170, 66);
+        _allDay.Font = new Font(UiFont.Name, 9.5f);
+        _allDay.Location = new Point(154, 16);
 
         _color.DropDownStyle = ComboBoxStyle.DropDownList;
-        _color.Width = 70;
-        _color.Location = new Point(230, 63);
+        _color.Width = 78;
+        _color.Font = new Font(UiFont.Name, 9.5f);
+        _color.Location = new Point(card.Width - 14 - 78, 13);
         foreach (var c in Colors) _color.Items.Add(c.name);
         _color.SelectedIndex = 0;
 
-        _content.Font = new Font(UiFont.Name, 11f);
-        _content.Location = new Point(14, 96);
-        _content.Width = 250;
-        _content.Height = 40;
+        // 第二行：内容输入（留白充足的多行框）+ 添加按钮（等高 42）
+        _content.Font = new Font(UiFont.Name, 10.5f);
+        _content.Location = new Point(14, 54);
+        _content.Width = card.Width - 14 * 2 - 96 - 10;
+        _content.Height = 42;
         _content.Multiline = true;
-        _content.PlaceholderText = "内容（必填）";
+        _content.PlaceholderText = "输入日程内容（必填，Ctrl+Enter 换行）";
 
         _add.Text = "添加";
         _add.Font = new Font(UiFont.Name, 10f, FontStyle.Bold);
@@ -131,30 +161,43 @@ public sealed class SchedulePanel : Form
         _add.ForeColor = Color.White;
         _add.FlatStyle = FlatStyle.Flat;
         _add.FlatAppearance.BorderSize = 0;
-        _add.Location = new Point(274, 96);
-        _add.Size = new Size(122, 40);
+        _add.Location = new Point(card.Width - 14 - 96, 54);
+        _add.Size = new Size(96, 42);
         _add.Cursor = Cursors.Hand;
         _add.Click += (object? _, EventArgs _) => Add();
 
-        _allDay.CheckedChanged += (object? _, EventArgs _) => { _time.Enabled = !_allDay.Checked; };
+        _allDay.CheckedChanged += (object? _, EventArgs _) =>
+        {
+            _time.Enabled = !_allDay.Checked;
+            _time.ForeColor = _allDay.Checked ? Color.FromArgb(170, 175, 185) : Color.Black;
+        };
+
+        card.Controls.AddRange(new Control[] { _time, _allDay, _color, _content, _add });
+
+        // —— 分隔线 + 列表标题行 ——
+        Panel divider = new Panel { Location = new Point(padL, 188), Size = new Size(innerW, 1), BackColor = Color.FromArgb(233, 236, 242) };
 
         _listHead.Text = "全部日程";
-        _listHead.Font = new Font(UiFont.Name, 9.5f, FontStyle.Bold);
+        _listHead.Font = new Font(UiFont.Name, 10f, FontStyle.Bold);
+        _listHead.ForeColor = Color.FromArgb(40, 44, 54);
         _listHead.AutoSize = true;
-        _listHead.Location = new Point(14, 146);
+        _listHead.Location = new Point(padL, 200);
 
         _count.Text = "0";
-        _count.AutoSize = true;
+        _count.Font = new Font(UiFont.Name, 9f, FontStyle.Bold);
+        _count.AutoSize = false;
+        _count.TextAlign = ContentAlignment.MiddleRight;
         _count.ForeColor = Color.FromArgb(47, 107, 255);
-        _count.Location = new Point(385, 146);
+        _count.Size = new Size(60, 20);
+        _count.Location = new Point(ClientSize.Width - padR - 60, 199);
 
-        _list.Location = new Point(14, 172);
-        _list.Size = new Size(392, 234);
+        _list.Location = new Point(padL, 230);
+        _list.Size = new Size(innerW, ClientSize.Height - 230 - 12);
         _list.AutoScroll = true;
         _list.BackColor = Color.White;
         _list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
 
-        Controls.AddRange(new Control[] { _title, _sub, _close, _time, _allDay, _color, _content, _add, _listHead, _count, _list });
+        Controls.AddRange(new Control[] { _title, _sub, _close, card, divider, _listHead, _count, _list });
         _content.KeyDown += (object? _, KeyEventArgs e) =>
         {
             if (e.KeyCode == Keys.Return && (ModifierKeys & Keys.Control) == Keys.None)
@@ -239,9 +282,11 @@ public sealed class SchedulePanel : Form
         List<CalEvent> evs = EventStore.On(_day).Where(e => e.OccursOn(_day)).ToList();
         evs = evs.OrderBy(e => string.IsNullOrEmpty(e.Time) ? "99:99:99" : e.Time).ToList();
         _count.Text = evs.Count.ToString();
+        int listW = Math.Max(200, _list.ClientSize.Width - 20);
         if (evs.Count == 0)
         {
-            Label empty = new Label { Text = "暂无日程", ForeColor = Color.Gray, AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, Size = new Size(360, 40), Location = new Point(0, 30) };
+            // 空状态：淡灰居中文案，占位比原来更醒目
+            Label empty = new Label { Text = "暂无日程，可在上方添加", ForeColor = Color.FromArgb(160, 166, 178), AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, Font = new Font(UiFont.Name, 9.5f), Size = new Size(listW, 60), Location = new Point(0, 16) };
             _list.Controls.Add(empty);
         }
         else
@@ -252,33 +297,34 @@ public sealed class SchedulePanel : Form
                 ForeColor = Color.FromArgb(47, 107, 255),
                 Font = new Font(UiFont.Name, 9.5f, FontStyle.Bold),
                 AutoSize = true,
-                Location = new Point(2, 0)
+                Location = new Point(0, 0)
             };
             _list.Controls.Add(grp);
-            int y = 24;
+            int y = 26;
             foreach (CalEvent ev in evs)
             {
-                Panel row = MakeRow(ev);
+                Panel row = MakeRow(ev, listW);
                 row.Location = new Point(0, y);
-                row.Width = 372;
                 _list.Controls.Add(row);
-                y += 34;
+                y += 40;
             }
         }
         _list.ResumeLayout();
     }
 
-    private Panel MakeRow(CalEvent ev)
+    private Panel MakeRow(CalEvent ev, int width)
     {
-        Panel row = new Panel { Height = 30, BackColor = Color.FromArgb(248, 249, 252), Cursor = Cursors.Hand };
+        Panel row = new Panel { Height = 34, Width = width, BackColor = Color.FromArgb(248, 249, 252), Cursor = Cursors.Hand };
         Panel strip = new Panel { Width = 4, Dock = DockStyle.Left, BackColor = ColorOf(ev.Color) };
         Label time = new Label
         {
             Text = string.IsNullOrEmpty(ev.Time) ? "全天" : ev.Time,
             ForeColor = ColorOf(ev.Color),
             Font = new Font(UiFont.Name, 9.5f, FontStyle.Bold),
-            AutoSize = true,
-            Location = new Point(12, 7)
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Size = new Size(84, 22),
+            Location = new Point(12, 6)
         };
         Label title = new Label
         {
@@ -286,16 +332,21 @@ public sealed class SchedulePanel : Form
             ForeColor = Color.FromArgb(30, 30, 30),
             AutoSize = false,
             AutoEllipsis = true,
-            Location = new Point(90, 7),
-            Size = new Size(230, 18)
+            TextAlign = ContentAlignment.MiddleLeft,
+            Location = new Point(98, 6),
+            Size = new Size(Math.Max(60, width - 98 - 34), 22),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
         };
         Label del = new Label
         {
             Text = "✕",
             ForeColor = Color.Gray,
-            AutoSize = true,
-            Location = new Point(340, 7),
-            Cursor = Cursors.Hand
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Location = new Point(width - 28, 6),
+            Size = new Size(22, 22),
+            Cursor = Cursors.Hand,
+            Anchor = AnchorStyles.Top | AnchorStyles.Right
         };
         del.Click += (object? _, EventArgs _) =>
         {

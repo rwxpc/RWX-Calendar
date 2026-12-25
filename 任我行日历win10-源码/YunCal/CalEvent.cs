@@ -23,7 +23,7 @@ public class CalEvent
 	/// <summary>状态：pending=待提醒 doing=进行中 done=已完成</summary>
 	public string State { get; set; } = "pending";
 
-	/// <summary>是否已发送到桌面事项清单（记录关联事项 Id）</summary>
+	/// <summary>是否已发送到待办事项（记录关联事项 Id）</summary>
 	public string TodoId { get; set; } = "";
 
 	public int LunarMonth { get; set; }

@@ -9,11 +9,14 @@ using System.Windows.Forms;
 namespace YunCal;
 
 /// <summary>
-/// 任我行日历win10 · 桌面事项清单窗口（对应截图 5）
-/// 标题栏：桌面事项清单 | [顶] [导出] [+] [↑] [↓] [✕]
-/// 列表：每行文本（含来源时间）、双击编辑；居中提示「双击空白处新增事项，双击事项可编辑」
-/// 2026-12-25 修订：按设计图完整绘制（边框/按钮右对齐/居中提示条/斜纹手柄）；
-/// 去掉标题栏与提示条的 MouseMove 拖动（残留 _drag 会导致鼠标经过即吸附拖动）；首次出现贴主屏右上角。
+/// 任我行日历win10 · 待办事项窗口（对应截图 5）
+/// 标题栏：待办事项 | [顶] [导出] [+] [↑] [↓] [✕]
+/// 列表：每行文本（含来源时间）、双击编辑；双击空白处新增
+/// 2026-12-25 修订：
+///  - 按设计图完整绘制（边框/按钮右对齐/斜纹手柄）；首次出现贴主屏右上角；
+///  - 名称统一为「待办事项」；移除底部「双击空白处新建……」提示条；
+///  - 允许拖动：按住标题栏即可自由移动，松手时若距屏幕边缘 ≤16px 自动吸附（悬浮感），
+///    位移用 Cursor.Position 差值计算，_drag 只在左键按下期间有效，不会误触。
 /// </summary>
 public sealed class DeskTodoForm : Form
 {
@@ -28,13 +31,19 @@ public sealed class DeskTodoForm : Form
     private readonly Button _up = new Button();
     private readonly Button _down = new Button();
     private readonly Button _close = new Button();
-    private readonly HintLabel _hint = new HintLabel();
     private readonly ResizeGrip _grip;
     private readonly Action _onStoreChanged;
 
     private const int BarHeight = 34;
-    private const int HintWidth = 220;
-    private const int HintHeight = 26;
+
+    // —— 拖动与靠边吸附（2026-12-25 新增）——
+    // 用 Cursor.Position 计算位移（避免旧实现 e.X/e.Y 相对坐标随窗口移动漂移导致「吸附跟随」），
+    // 并严格用 _drag 状态门控：只有「在标题栏按下左键」才开始拖动，松开/失焦立即复位。
+    private bool _drag;
+    private Point _dragStartCursor;
+    private Point _dragStartLocation;
+    private const int SnapDist = 16;   // 距工作区边缘 ≤16px 时吸附
+    private const int SnapGap = 4;    // 吸附后与边缘留 4px
 
     private string _selectedId = "";
 
@@ -64,7 +73,7 @@ public sealed class DeskTodoForm : Form
     private DeskTodoForm(AppSettings s)
     {
         S = s;
-        Text = "桌面事项清单";
+        Text = "待办事项";
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -84,7 +93,7 @@ public sealed class DeskTodoForm : Form
 
         Label title = new Label
         {
-            Text = "桌面事项清单",
+            Text = "待办事项",
             Font = new Font(UiFont.Name, 9.5f, FontStyle.Bold),
             ForeColor = Color.FromArgb(47, 107, 255),
             AutoSize = true,
@@ -115,9 +124,52 @@ public sealed class DeskTodoForm : Form
         _bar.Controls.AddRange(new Control[] { title, _top, _export, _add, _up, _down, _close });
         _bar.Resize += (object? _, EventArgs _) => PlaceBarButtons();
 
-        // 注意：此处刻意不订阅 MouseDown/MouseMove 拖动。
-        // 旧实现里 bar 上没有 MouseUp 复位，_drag 会残留，导致鼠标「经过」窗口上方就吸附并拖走窗口。
-        // 需求要求禁用该误触拖动行为，因此窗口位置固定（仅右下角手柄可拉伸）。
+        // 拖动：仅「在标题栏按下鼠标左键」才进入拖动状态，松开左键 / 窗口失活立刻退出；
+        // 不再像旧实现那样只靠 MouseMove 里的残留状态，因此不会「鼠标经过就吸附拖动」。
+        // 标题栏空白处（含标题文字）可拖动；按钮上的点击不触发拖动（Button 自己吃掉 MouseDown）。
+        _bar.MouseDown += (object? _, MouseEventArgs e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _drag = true;
+                _dragStartCursor = Cursor.Position;
+                _dragStartLocation = Location;
+            }
+        };
+        _bar.MouseMove += (object? _, MouseEventArgs e) =>
+        {
+            if (!_drag) return;
+            if ((Control.MouseButtons & MouseButtons.Left) == 0)
+            {
+                _drag = false;
+                return;
+            }
+            Point now = Cursor.Position;
+            Location = new Point(_dragStartLocation.X + now.X - _dragStartCursor.X, _dragStartLocation.Y + now.Y - _dragStartCursor.Y);
+        };
+        _bar.MouseUp += (object? _, MouseEventArgs e) => { EndDragAndSnap(); };
+        title.MouseDown += (object? _, MouseEventArgs e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _drag = true;
+                _dragStartCursor = Cursor.Position;
+                _dragStartLocation = Location;
+            }
+        };
+        title.MouseMove += (object? _, MouseEventArgs e) =>
+        {
+            if (!_drag) return;
+            if ((Control.MouseButtons & MouseButtons.Left) == 0)
+            {
+                _drag = false;
+                return;
+            }
+            Point now = Cursor.Position;
+            Location = new Point(_dragStartLocation.X + now.X - _dragStartCursor.X, _dragStartLocation.Y + now.Y - _dragStartCursor.Y);
+        };
+        title.MouseUp += (object? _, MouseEventArgs e) => { EndDragAndSnap(); };
+        Deactivate += (object? _, EventArgs _) => { _drag = false; };
 
         _list.Dock = DockStyle.Fill;
         _list.AutoScroll = true;
@@ -125,13 +177,8 @@ public sealed class DeskTodoForm : Form
         _list.DoubleClick += (object? _, EventArgs _) => AddNew();
         _list.Click += (object? _, EventArgs _) => { _selectedId = ""; RefreshList(); };
 
-        _hint.Text = "双击空白处新增事项，双击事项可编辑";
-        _hint.Font = new Font(UiFont.Name, 9f);
-        _hint.Size = new Size(HintWidth, HintHeight);
-
         Controls.Add(_list);
         Controls.Add(_bar);
-        Controls.Add(_hint);
 
         _grip = new ResizeGrip(this);
         Controls.Add(_grip);
@@ -149,12 +196,35 @@ public sealed class DeskTodoForm : Form
             TodoStore.Changed -= _onStoreChanged;
             _open = null;
         };
-        Resize += (object? _, EventArgs _) => { PlaceHint(); PlaceGrip(); RefreshList(); };
+        Resize += (object? _, EventArgs _) => { PlaceGrip(); RefreshList(); };
 
         PlaceBarButtons();
-        PlaceHint();
         PlaceGrip();
         RefreshList();
+    }
+
+    /// <summary>结束拖动：把窗口吸附到最近的屏幕边缘（工作区四边，带阈值），松手后调用。</summary>
+    private void EndDragAndSnap()
+    {
+        if (!_drag) return;
+        _drag = false;
+        try
+        {
+            Screen scr = Screen.FromControl(this);
+            Rectangle wa = scr.WorkingArea;
+            int x = Left, y = Top;
+            // 左/右边吸附
+            if (Math.Abs(x - wa.Left) <= SnapDist) x = wa.Left + SnapGap;
+            else if (Math.Abs(x + Width - wa.Right) <= SnapDist) x = wa.Right - Width - SnapGap;
+            // 上/下边吸附
+            if (Math.Abs(y - wa.Top) <= SnapDist) y = wa.Top + SnapGap;
+            else if (Math.Abs(y + Height - wa.Bottom) <= SnapDist) y = wa.Bottom - Height - SnapGap;
+            // 保证窗口不跑出工作区
+            x = Math.Max(wa.Left, Math.Min(x, wa.Right - Width));
+            y = Math.Max(wa.Top, Math.Min(y, wa.Bottom - Height));
+            if (x != Left || y != Top) Location = new Point(x, y);
+        }
+        catch { }
     }
 
     private void SetupBarButton(Button b, string text, int width, bool blue)
@@ -183,16 +253,6 @@ public sealed class DeskTodoForm : Form
         }
     }
 
-    /// <summary>提示条：无边框、灰色半透明样式，置于弹窗下方（居中贴近底边）。</summary>
-    private void PlaceHint()
-    {
-        int w = Math.Min(HintWidth, ClientSize.Width - 20);
-        _hint.Size = new Size(w, HintHeight);
-        _hint.Location = new Point((ClientSize.Width - w) / 2, Math.Max(BarHeight + 20, ClientSize.Height - HintHeight - 10));
-        // WinForms 中后 Add 的控件在 Z 序底层，不置顶会被 Dock=Fill 的列表整块盖住（表现为「显示不全」）
-        _hint.BringToFront();
-    }
-
     private void PlaceGrip()
     {
         _grip.Location = new Point(ClientSize.Width - _grip.Width, ClientSize.Height - _grip.Height);
@@ -204,7 +264,6 @@ public sealed class DeskTodoForm : Form
         base.OnShown(e);
         PlaceTopRight();
         PlaceBarButtons();
-        PlaceHint();
         PlaceGrip();
         RefreshList();
     }
@@ -338,7 +397,7 @@ public sealed class DeskTodoForm : Form
     {
         try
         {
-            string name = $"桌面事项清单-{DateTime.Now:yyyyMMdd-HHmmss}.txt";
+            string name = $"待办事项-{DateTime.Now:yyyyMMdd-HHmmss}.txt";
             string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), name);
             StringBuilder sb = new StringBuilder();
             foreach (TodoItem t in TodoStore.All.Where(x => string.IsNullOrEmpty(x.ParentId)))
@@ -352,35 +411,6 @@ public sealed class DeskTodoForm : Form
         {
             MessageBox.Show(this, "导出失败：" + ex.Message, "任我行日历win10");
         }
-    }
-}
-
-/// <summary>提示条：无边框、灰色半透明（自绘圆角淡灰底 + 半透明灰字），不拦截鼠标（可点穿）。</summary>
-internal sealed class HintLabel : Control
-{
-    public HintLabel()
-    {
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
-        BackColor = Color.FromArgb(0, 255, 255, 255);
-        ForeColor = Color.FromArgb(110, 115, 125);
-        TabStop = false;
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        Graphics g = e.Graphics;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        using (SolidBrush bg = new SolidBrush(Color.FromArgb(215, 245, 247, 250)))
-        {
-            g.FillRectangle(bg, 0, 0, Width, Height);
-        }
-        TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, Width, Height), Color.FromArgb(160, ForeColor), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-    }
-
-    protected override void OnMouseDown(MouseEventArgs e)
-    {
-        // 可点穿：把点击交给父窗体（列表空白处双击新增仍可用）
-        base.OnMouseDown(e);
     }
 }
 

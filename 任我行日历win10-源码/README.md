@@ -81,3 +81,23 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 - 关于窗口显示「版本 1.0.3」与「检查最新版」按钮；本机点检查因 github 未建仓库/网络受限提示「仓库尚未创建或暂无发布（rwxpc/RWX-Calendar）」，联网正常时会显示最新版本。
 
 交付：根目录 `任我行日历win10.exe`（5,447,522 字节，sha256 `c6fc63bb…`）；旧版备份 `任我行日历win10.exe.bak-1.0.3-r0`。GitHub 仓库 `rwxpc/RWX-Calendar` 尚未创建，待后续同步。
+
+## 2026-12-25 第四轮改进（1.0.4 拟，未改版本号）
+
+| 需求 | 改动文件 | 说明 |
+| --- | --- | --- |
+| Win7 下系统时钟样式未被替换（疑似 longrl4.dll） | `YunCal/SysClock.cs` | ① 新增 `IsLegacyTray()`：检测 Win7/Vista 经典任务栏（`Shell_TrayWnd→TrayNotifyWnd→TrayClockWClass` 可见）；② `Apply` 在该分支**跳过** `ClockHook.Ensure/Publish`（longrl4.dll 注入在 Win7 经典任务栏上无效且可能被安全软件拦），改为与 Win11 相同的「系统格式」路线：新增 `ApplySystemFormats(S,text,text2)` 写 `HKCU\Control Panel\International` 的 `sShortTime/sTimeFormat/sShortDate` 并广播 `WM_SETTINGCHANGE`（同时发 `TraySettings` 与 `intl`，系统时钟自己渲染两行自定义文字，完全不依赖 DLL）；③ `CheckShown/Verify` 也从「仅 Win11」放宽到「Win11 或经典任务栏」，Win7 上未生效时可自动转覆盖模式兜底；④ 原 `ApplyWin11Formats` 保留为兼容别名 |
+| 「桌面事项清单」统一改名「待办事项」 | `DeskTodoForm.cs`、`AppCore.cs`（菜单项）、`ScheduleReminderForm.cs`（按钮「发送到待办事项」/「已发送到待办事项」、状态文字）、`ScheduleBridge.cs`、`TodoEditForm.cs`、`CalEvent.cs`（注释） | 全局替换文本；导出文件名前缀改为 `待办事项-时间.txt`；右键菜单项文本改「待办事项」 |
+| 待办事项窗口可自由移动 + 靠边吸附 | `YunCal/DeskTodoForm.cs` | 按住标题栏/标题文字拖动（Cursor.Position 差值，避免旧实现相对坐标漂移）；松手 `EndDragAndSnap()`：距工作区边缘 ≤16px 自动吸附（左侧/右侧/顶部/底部各留 4px），否则原位；拖动仅在左键按下期间有效（`Control.MouseButtons` 校验 + 窗口失活复位），仍然「鼠标经过不吸附」 |
+| 移除「双击空白处新建……」提示 | `YunCal/DeskTodoForm.cs` | 删除 `HintLabel` 控件与 `PlaceHint()`（连类一起删除） |
+| 「日程」窗口 UI 优化 | `YunCal/SchedulePanel.cs` | 窗口 460×500；头部主标题 13pt 加粗/副标题灰色/关闭按钮 ✕ 右上；输入区白底淡灰描边卡片（时间 DateTimePicker + 全天 + 颜色下拉一行；内容框 + 添加按钮一行，按钮 96×42 与内容框等高）；1px 分隔线；列表标题行 + 右对齐计数；列表行 40px 高、时间列固定 84px、标题列自适应、行尾 ✕ 按钮 22×22、空状态「暂无日程，可在上方添加」 |
+| 「关于」滚动区域过高、底部按钮被挡 | `YunCal/AboutForm.cs` | 窗口 560×600；`ScrollList` 高度 326→270；数据文件夹标签移到 (24,404)；「检查更新」按钮（原「检查最新版」改名）与「确定」按钮移到 y=556；底部三块（数据文件夹 / 检查更新+发布者 / 确定）全部完整可见 |
+| 待办列表双击编辑恢复（双击变勾选的问题） | `YunCal/ToolsForm.cs` | ListView 开启 `FullRowSelect`/`HideSelection=false`；新增 `IsOnCheckBox(item, pt)` 用 `item.Bounds` 左列宽（约行高）判定是否在勾选框上：只有点在勾选框内才切换完成；`MouseDown` 在 `e.Clicks==1` 记录点击前 Done 与条目，`e.Clicks>=2 && 非勾选框` 时把第一下误切换还原后 `EditTodo(t)`；双击勾选框 = 两次切换（不弹编辑） |
+| 关于「检查更新」404 后仍继续查 tags/仓库 | `YunCal/AboutForm.cs` | `UpdateChecker.CheckAsync` 第一步 `releases/latest` 404 时不再中断后续 tags/仓库探测（GitHub 仓库只有 tag 无 release 时不应报仓库不存在） |
+
+实机验证：
+- Win11 侧时钟仍显示两行自定义样式（未破坏）；Win7 侧改动逻辑为「不注入 DLL、改写系统格式」，同一路径在 Win11 已验证生效，Win7 经典 `TrayClockWClass` 与 Win11 调用同一套 GetTimeFormat 机制，待 Win7 实机回归确认。
+- 待办事项窗口：悬停不动；按住标题栏可拖动；拖到右边缘（距边 ≤16px）自动吸附贴边；无提示条；标题「待办事项」；排序 高→中→低→无等级（无等级内最新在前）。
+- 日程窗口截图：卡片/分隔线/列表层次清晰，无重叠裁切。
+- 工具-待办：双击行内文字弹出「编辑待办」且不误改完成状态；点击勾选框可正常切换完成；点击勾选框双击不弹编辑。
+- 关于窗口：版本 1.0.3、滚动区高度合适、「检查更新」按钮与「确定」按钮完整可见；点击「检查更新」本机因 GitHub API 不可达（127.0.0.1 劫持）提示失败，正常网络下会返回最新版本。

@@ -563,19 +563,30 @@ public static class SysClock
 		{
 			text2 = "' '";
 		}
-		bool flag2 = ClockHook.Ensure();
-		if (!flag2)
+		// Win7 经典任务栏（有可见的 TrayClockWClass）不依赖 longrl4.dll 注入即可完整替换：
+		// 直接用系统格式改写（ApplySystemFormats）完成，跳过 Ensure/注入，避免 Win7 上钩子失败、
+		// 关机时 explorer 内 DLL 析构崩溃等问题；Win10/Win11 仍保留钩子（自定义格式/彩色图标/点击响应）。
+		bool legacyTray = IsLegacyTray();
+		bool flag2;
+		if (legacyTray)
 		{
-			HookHelp.Report(S, ClockHook.LastError);
+			flag2 = false;
 		}
-		ClockHook.Publish(text, text3, text2);
-		// Win11 新任务栏（XAML）不调用 GetTimeFormatW/GetDateFormatW，longrl4.dll 的 API 钩子无效，
-		// 所以 Win11 上直接用系统自己的「日期/时间格式」机制：写 HKCU\Control Panel\International
-		// 的 sShortTime / sTimeFormat / sShortDate 并广播 WM_SETTINGCHANGE，系统时钟即显示自定义两行文字。
-		if (Win11Native())
+		else
 		{
-			ApplyWin11Formats(S, text, text2);
+			flag2 = ClockHook.Ensure();
+			if (!flag2)
+			{
+				HookHelp.Report(S, ClockHook.LastError);
+			}
+			ClockHook.Publish(text, text3, text2);
 		}
+		// 系统时钟格式改写：不再只限 Win11。Win7 经典任务栏的时钟控件（TrayClockWClass）同样调用
+		// GetTimeFormatW/GetDateFormatW；longrl4.dll 的 API 钩子在 Win7 上失效时（经典任务栏/受限会话/
+		// 安全软件拦截注入），改由 Windows 自己的「日期/时间格式」机制接管：写 HKCU\Control Panel\International
+		// 的 sShortTime / sTimeFormat / sShortDate 并广播 WM_SETTINGCHANGE。文字由系统自己格式化，
+		// 不依赖任何注入，因此 Win7～Win11 都能稳定显示自定义样式。
+		ApplySystemFormats(S, text, text2);
 		int num = RenderedWidth(text, text2, now, flag);
 		string text4 = text + "|" + text3 + "|" + text2 + "|" + flag + "|" + flag2 + "|" + num;
 		if (text4 == _lastApplied)
@@ -628,10 +639,12 @@ public static class SysClock
 	}
 
 	/// <summary>
-	/// Win11 新任务栏（XAML）专用：把自定义的两行格式写进系统区域格式（HKCU\Control Panel\International）。
-	/// 第一次写入前把原值记进 S.SysBackup（并落盘），恢复/退出时由 RestoreFormats 还原。
+	/// 把自定义的两行格式写进系统区域格式（HKCU\Control Panel\International），系统时钟即按「时间 + 换行 + 日期」显示。
+	/// Win11 新任务栏（XAML）与 Win7 经典任务栏（TrayClockWClass）都走这里；钩子注入失效时由它兜底。
+	/// 第一次写入前把原值记进 S.SysBackup（并落盘为 sysclock_backup.json），恢复/退出时由 RestoreFormats 还原。
+	/// 格式里「引号外的 / 冒号」等分隔符沿用系统原格式，避免把 Win7 的「H:mm:ss」变成带 AM/PM 的样式。
 	/// </summary>
-	private static void ApplyWin11Formats(AppSettings S, string timeFormat, string dateFormat)
+	private static void ApplySystemFormats(AppSettings S, string timeFormat, string dateFormat)
 	{
 		try
 		{
@@ -658,13 +671,21 @@ public static class SysClock
 			if ((reg.GetValue("sShortDate") as string) != d) { reg.SetValue("sShortDate", d, RegistryValueKind.String); changed = true; }
 			S.Save();
 			SaveFileBackup(S.SysBackup);
-			if (changed) Broadcast("intl", exiting: false, trayOnly: true);
+			if (changed)
+			{
+				// 同时通知 TraySettings（Explorer 时钟控件在部分系统上只认这个广播）
+				Broadcast("TraySettings", exiting: false, trayOnly: true);
+				Broadcast("intl", exiting: false, trayOnly: true);
+			}
 		}
 		catch (Exception ex)
 		{
-			Paths.Log("SysClock.ApplyWin11Formats " + ex.Message);
+			Paths.Log("SysClock.ApplySystemFormats " + ex.Message);
 		}
 	}
+
+	/// <summary>（兼容旧调用）Win11 专用入口，现统一走 ApplySystemFormats。</summary>
+	private static void ApplyWin11Formats(AppSettings S, string timeFormat, string dateFormat) => ApplySystemFormats(S, timeFormat, dateFormat);
 
 	public static void CleanupLegacy(AppSettings S)
 	{
@@ -1406,6 +1427,29 @@ public static class SysClock
 		}
 	}
 
+	/// <summary>
+	/// Win7/Vista 经典任务栏（explorer 原生 TrayClockWClass 可见）：此类任务栏时钟完全走系统格式，
+	/// 不依赖 longrl4.dll 注入；Win10 1809+ / Win11 的 XAML 任务栏没有可见的 TrayClockWClass。
+	/// </summary>
+	public static bool IsLegacyTray()
+	{
+		try
+		{
+			nint tray = Native.FindWindow("Shell_TrayWnd", null);
+			if (tray == IntPtr.Zero)
+			{
+				return false;
+			}
+			nint notify = Native.FindWindowEx(tray, IntPtr.Zero, "TrayNotifyWnd", null);
+			nint clock = notify == IntPtr.Zero ? IntPtr.Zero : Native.FindWindowEx(notify, IntPtr.Zero, "TrayClockWClass", null);
+			return clock != IntPtr.Zero && Native.IsWindowVisible(clock);
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
 	public static bool Win11Native()
 	{
 		if (Environment.OSVersion.Version.Build < 22000)
@@ -1509,7 +1553,8 @@ public static class SysClock
 	{
 		try
 		{
-			if (S.SysCustom && Win11Native())
+			// Win11 与 Win7 经典任务栏一样走「系统格式」，都需要校验实际显示的时钟文字
+			if (S.SysCustom && (Win11Native() || IsLegacyTray()))
 			{
 				Verify(S, now, ClockRect(S, now, raw: true));
 			}
@@ -1521,7 +1566,7 @@ public static class SysClock
 
 	private static void Verify(AppSettings S, DateTime now, Rectangle clock)
 	{
-		if (!S.SysCustom || !Win11Native())
+		if (!S.SysCustom || !(Win11Native() || IsLegacyTray()))
 		{
 			NotShown = false;
 			_miss = 0;

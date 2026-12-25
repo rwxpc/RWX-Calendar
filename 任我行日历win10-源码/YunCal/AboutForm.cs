@@ -257,7 +257,7 @@ internal sealed class AboutForm : Form
 		AutoScaleMode = AutoScaleMode.Dpi;
 		AutoScaleDimensions = new SizeF(96f, 96f);
 		Font = new Font(UiFont.Name, 9.5f);
-		ClientSize = new Size(560, 520);
+		ClientSize = new Size(560, 600);
 		BackColor = Color.White;
 		try
 		{
@@ -306,8 +306,8 @@ internal sealed class AboutForm : Form
 		// —— 最新版检查（2026-12-25 新增）：查询 GitHub rwxpc/RWX-Calendar 的 Releases/Tags/仓库信息 ——
 		Button btnUpdate = new Button
 		{
-			Text = "检查最新版",
-			Location = new Point(24, 508),
+			Text = "检查更新",
+			Location = new Point(24, 556),
 			Size = new Size(100, 30),
 			Cursor = Cursors.Hand
 		};
@@ -317,7 +317,7 @@ internal sealed class AboutForm : Form
 			ForeColor = Color.DimGray,
 			AutoSize = false,
 			AutoEllipsis = true,
-			Location = new Point(132, 514),
+			Location = new Point(132, 562),
 			Size = new Size(290, 20)
 		};
 		btnUpdate.Click += async (object? _, EventArgs _) =>
@@ -357,7 +357,7 @@ internal sealed class AboutForm : Form
 			finally
 			{
 				btnUpdate.Enabled = true;
-				btnUpdate.Text = "检查最新版";
+				btnUpdate.Text = "检查更新";
 			}
 		};
 		Label head = new Label
@@ -367,23 +367,25 @@ internal sealed class AboutForm : Form
 			AutoSize = true,
 			Location = new Point(24, 100)
 		};
+		// 「全部功能」滚动区域高度从 326 降到 270，给底部的「数据文件夹 / 检查更新 / 确定」留足空间，
+		// 避免按钮被裁剪或遮挡（2026-12-25）。
 		ScrollList scrollList = new ScrollList(Features)
 		{
 			Location = new Point(24, 124),
-			Size = new Size(512, 326)
+			Size = new Size(512, 270)
 		};
 		Label label3 = new Label
 		{
 			Text = "数据文件夹：" + Paths.Dir,
 			ForeColor = Color.DimGray,
 			AutoEllipsis = true,
-			Location = new Point(24, 470),
-			Size = new Size(400, 20)
+			Location = new Point(24, 404),
+			Size = new Size(512, 20)
 		};
 		Button button = new Button
 		{
 			Text = "确定",
-			Location = new Point(456, 508),
+			Location = new Point(456, 556),
 			Size = new Size(80, 30)
 		};
 		button.Click += (object? _, EventArgs _) =>
@@ -446,7 +448,15 @@ public static class UpdateChecker
 				(string tag, string html) = ParseTagAndUrl(body);
 				if (tag.Length > 0) return (Normalize(tag), html.Length > 0 ? html : ReleasesUrl, "");
 			}
-			catch (Exception ex) { lastErr = ex.Message; }
+			catch (Exception ex)
+			{
+				lastErr = ex.Message;
+				// 404 只表示「还没有 Release」，不能据此判定仓库不存在，继续查 tags / 仓库
+				if (ex.Message.Contains("404") || (ex.Message.Contains("Response status code does not indicate success: 404")))
+				{
+					// 继续下面的步骤
+				}
+			}
 			// 2) 全部 Release（取 tag_name 最大）
 			try
 			{

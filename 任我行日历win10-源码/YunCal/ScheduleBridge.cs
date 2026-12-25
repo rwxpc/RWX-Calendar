@@ -4,10 +4,10 @@ using System.Linq;
 
 namespace YunCal;
 
-/// <summary>日程 ↔ 桌面事项 双向关联：发送到清单（去重）、转成日程。</summary>
+/// <summary>日程 ↔ 待办事项 双向关联：发送到待办事项（去重）、转成日程。</summary>
 public static class ScheduleBridge
 {
-    /// <summary>把一条日程发送到桌面事项清单（TodoStore）。已发送过则返回已有项（不重复写入）。</summary>
+    /// <summary>把一条日程发送到待办事项（TodoStore）。已发送过则返回已有项（不重复写入）。</summary>
     public static TodoItem SendToTodo(AppSettings S, CalEvent ev)
     {
         if (ev == null) return null;
@@ -45,7 +45,7 @@ public static class ScheduleBridge
         return t;
     }
 
-    /// <summary>把一条桌面事项转成日程（取截止日，否则今天）。</summary>
+    /// <summary>把一条待办事项转成日程（取截止日，否则今天）。</summary>
     public static CalEvent CreateEventFromTodo(TodoItem t)
     {
         if (t == null) return null;

@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 namespace YunCal;
 
-/// <summary>桌面事项编辑对话框（标题 / 备注 / 截止日期 / 优先级 / 重要）。</summary>
+/// <summary>待办事项编辑对话框（标题 / 备注 / 截止日期 / 优先级 / 重要）。</summary>
 public sealed class TodoEditForm : Form
 {
     public bool Deleted { get; private set; }

@@ -775,7 +775,7 @@ internal sealed class AppCore : ApplicationContext
 			{
 				AlarmService.Tick(S, now);
 				CheckReminders(now);
-				// 到点日程：每秒检查，统一弹右下角「日程提醒」窗口（支持发送到清单/稍后/完成等操作）
+				// 到点日程：每秒检查，统一弹右下角「日程提醒」窗口（支持发送到待办事项/稍后/完成等操作）
 				CheckDueWindowReminders(now);
 				// 稍后提醒队列到期 → 重新弹出右下角提醒（每秒检查）
 				List<CalEvent> snoozes = ScheduleReminderForm.TakeDueSnoozes();
@@ -1287,7 +1287,7 @@ internal sealed class AppCore : ApplicationContext
 			Add("闹钟", "alarm");
 			Add("待办", "todo");
 			Add("日程面板", "schedule");
-			Add("桌面事项清单", "desktodo");
+			Add("待办事项", "desktodo");
 			Add("快速添加日程…", "quickAdd");
 			Add("日程视图（周/列表/年/多月）", "views");
 			Add("百宝箱（历法、吉日、拼假、打卡、排班…）", "plus");
@@ -2413,7 +2413,7 @@ internal sealed class AppCore : ApplicationContext
 
 	/// <summary>
 	/// 到点日程提醒：每秒检查一次，统一在屏幕右下角弹出「日程提醒」窗口（截图 4），
-	/// 窗口内含 [发送到清单] [稍后10分钟] [确认完成] [全部稍后] [全部完成] 等可操作按钮。
+	/// 窗口内含 [发送到待办事项] [稍后10分钟] [确认完成] [全部稍后] [全部完成] 等可操作按钮。
 	/// 与主循环的 5 秒节流老提醒链解耦，避免 Fired 记录状态导致到点不弹或双弹。
 	/// </summary>
 	private void CheckDueWindowReminders(DateTime now)
@@ -2433,7 +2433,7 @@ internal sealed class AppCore : ApplicationContext
 				continue;
 			}
 			DateTime due = now.Date + t;
-			// 已发送到清单/已完成/已稍后的日程不再自动弹窗（稍后由 TakeDueSnoozes 按队列重弹）
+			// 已发送到待办事项/已完成/已稍后的日程不再自动弹窗（稍后由 TakeDueSnoozes 按队列重弹）
 			if (ev.State == "done" || ev.State == "todo" || ScheduleReminderForm.IsSentToTodo(ev) || ScheduleReminderForm.IsDone(ev.Id) || ScheduleReminderForm.IsSnoozed(ev.Id))
 			{
 				continue;
