@@ -122,8 +122,25 @@ public static class Calc
 		return PayDate(from.Year, from.Month, rule, day, adjust, isWorkday);
 	}
 
-	public static int WeekNo(DateTime d, int mode)
+	/// <summary>
+	/// 周数算法：
+	///  mode=0 ISO 周数（周一为一周起点，跨年周算到多数天所在年）；
+	///  mode=1 周日起始（1 月 1 日所在周为第 1 周）；
+	///  mode=2 自定义开始日期：以 customStart 作为「第 1 周的第 1 天」，每 7 天一周（跨年连续编号）。
+	/// </summary>
+	public static int WeekNo(DateTime d, int mode, DateTime? customStart = null)
 	{
+		if (mode == 2)
+		{
+			DateTime start = (customStart ?? new DateTime(d.Year, 1, 1)).Date;
+			int days = (d.Date - start).Days;
+			if (days >= 0)
+			{
+				return days / 7 + 1;
+			}
+			// 开始日期之前：按 7 天一周向前回推，编号 ≤ 0（界面显示时按「第 N 周」仍可读）
+			return -((-days - 1) / 7);
+		}
 		if (mode == 0)
 		{
 			return ISOWeek.GetWeekOfYear(d);

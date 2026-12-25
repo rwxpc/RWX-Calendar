@@ -1,4 +1,4 @@
-# 任我行日历win10 1.0.3（源码工程）
+# 任我行日历win10 1.0.4（源码工程）
 
 基于「龙日历win10.exe」（v6.8.7，.NET 8 WinForms 单文件）反编译工程重构，
 按 5 张界面截图融合「多功能日历」的**日程**与**桌面事项清单**功能。
@@ -101,3 +101,13 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 - 日程窗口截图：卡片/分隔线/列表层次清晰，无重叠裁切。
 - 工具-待办：双击行内文字弹出「编辑待办」且不误改完成状态；点击勾选框可正常切换完成；点击勾选框双击不弹编辑。
 - 关于窗口：版本 1.0.3、滚动区高度合适、「检查更新」按钮与「确定」按钮完整可见；点击「检查更新」本机因 GitHub API 不可达（127.0.0.1 劫持）提示失败，正常网络下会返回最新版本。
+
+## 2026-12-25 第五轮改进（1.0.4 正式发布）
+
+| 需求 | 改动文件 | 说明 |
+| --- | --- | --- |
+| Win7 时钟只显示天气云朵（文字未替换） | `YunCal/SysClock.cs` | Win7 经典任务栏 `TrayClockWClass` 走系统格式，但 `Apply` 在勾选「不注入」分支时仍叠加了一个「覆盖窗口」：它用 `SysWxIcon` 的**独立天气图标窗口**画在时钟右侧，文字由系统格式给出时该覆盖窗口只绘图标 → 出现「日期正常但旁边单独一朵云」的观感（如 01.PNG）。修复：① 经典任务栏不再创建覆盖窗口（`IsLegacyTray()` 时 `_cover=false` 且跳过 `Ensure/Publish`）；② 天气图标改为写进系统时间/日期格式的**文字段**（`ApplySystemFormats` 把 `{图标}` 位替换为内嵌的「☁」等 Emoji），由系统时钟自己画，不再有第二个窗口；③ `UpdateIcon` 在经典分支直接返回（不画独立图标窗）。 |
+| 周数算法增加自定义开始日期 | `YunCal/Calc.cs`、`Life.cs`、`AppSettings.cs`、`SettingsForm.cs`、`SyncData.cs`、`HoverCard.cs` | ① `Calc.WeekNo(d, mode, customStart)` 新增 `mode=2`：以 `customStart` 为第 1 周第 1 天、每 7 天一周（跨年连续编号，开始日之前按 7 天回推 ≤0）；② `AppSettings.WeekNumStart`（yyyy-MM-dd）；③ 设置「周数和年进度」：周数算法下拉加第 3 项「自定义开始日期（该日为第 1 周的第 1 天）」，下方新增「开始日期」DateTimePicker（仅选第 3 项时可点）；④ `Life.WeekNo` 传 `ParseWeekStart`；`HoverCard` 无周信息兜底也走同一算法且关闭周数时不显示「第0周」；⑤ 同步数据加 `weekMode` 范围放宽到 2、新增 `weekStart` 字段。 |
+| 计时器右列被输入内容压缩 | `YunCal/ToolsForm.cs` | 计时器页：`_tInfo`（「将在 15:40:34 结束 · 名称…」）由 `AutoSize=true` 改为固定 330px 宽 + `TextRenderer.MeasureText(WordBreak)` 重算高度实现自动换行；左侧计时器列 `MinimumSize=MaximumSize=346`（初始列宽固定），`TableLayoutPanel` 第 1 列 `Absolute 346`、第 2 列 `Percent 100`；右侧设置区 `Dock=Fill`，窗口再窄也不会挤压右列。 |
+| 关于窗口底部一大块空白 | `YunCal/AboutForm.cs` | 窗口高 600→506：滚动区 270、数据文件夹 404、「检查更新」与「确定」按钮 y=466、发布者标签 472；实测截图空白消除、按钮完整可见。 |
+| 版本号与 GitHub 发行 | `Properties/AssemblyInfo.cs`、`README.md` | 版本 1.0.3→**1.0.4**（AssemblyVersion/FileVersion/InformationalVersion）；根目录新增仓库 `README.md`（功能介绍、系统要求、运行、数据目录、版本记录）；提交并推送 `main`、打标签 `v1.0.4`、创建 GitHub Release 并上传 `任我行日历win10.exe`。 |

@@ -273,6 +273,29 @@ public static class SysClock
 
 	public static bool NotShown { get; private set; }
 
+	/// <summary>
+	/// 经典任务栏（Win7）用：把格式中的 {图标} 占位替换为天气图标字符（已带引号包裹，直接作为文字显示），
+	/// 不开启独立图标叠加窗口。天气未显示或未开「显示天气图标」则替换为空。
+	/// </summary>
+	private static string EmbedIconInFormat(string fmt, DateTime now)
+	{
+		if (string.IsNullOrEmpty(fmt) || !fmt.Contains("{图标}"))
+		{
+			return fmt;
+		}
+		string ico = "";
+		if (Weather.Shown && Weather.Cfg != null && Weather.Cfg.ShowWeatherIcon)
+		{
+			ico = Emoji(Weather.Code);
+		}
+		if (ico.Length == 0)
+		{
+			return fmt.Replace("{图标}", "");
+		}
+		// 用引号包起来，避免 Emoji 被系统当作格式字符解析
+		return fmt.Replace("{图标}", "'" + ico + "'");
+	}
+
 	public static string Emoji(int code)
 	{
 		if (code >= 80)
@@ -586,6 +609,14 @@ public static class SysClock
 		// 安全软件拦截注入），改由 Windows 自己的「日期/时间格式」机制接管：写 HKCU\Control Panel\International
 		// 的 sShortTime / sTimeFormat / sShortDate 并广播 WM_SETTINGCHANGE。文字由系统自己格式化，
 		// 不依赖任何注入，因此 Win7～Win11 都能稳定显示自定义样式。
+		// 经典任务栏（Win7）：天气图标不另开叠加窗口（否则会出现「文字是系统格式的、旁边却单独飘一朵云」），
+		// 而是把图标字符直接嵌入系统格式文本（{图标} → ☁ 等 Emoji），由系统时钟一起绘制。
+		if (legacyTray)
+		{
+			text = EmbedIconInFormat(text, now);
+			text3 = EmbedIconInFormat(text3, now);
+			text2 = EmbedIconInFormat(text2, now);
+		}
 		ApplySystemFormats(S, text, text2);
 		int num = RenderedWidth(text, text2, now, flag);
 		string text4 = text + "|" + text3 + "|" + text2 + "|" + flag + "|" + flag2 + "|" + num;
@@ -1477,6 +1508,12 @@ public static class SysClock
 
 	public static void UpdateIcon(AppSettings S, DateTime now, bool hide)
 	{
+		// 经典任务栏（Win7）：天气图标已内嵌进系统格式文本，不再创建独立叠加图标窗口
+		if (IsLegacyTray())
+		{
+			try { _wx?.Hide(); } catch { }
+			return;
+		}
 		Rectangle r = ((hide || !IconSlot || !S.SysCustom || !Weather.Shown) ? Rectangle.Empty : IconRect(S, now));
 		string text;
 		if (hide)

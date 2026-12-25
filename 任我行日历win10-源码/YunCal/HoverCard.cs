@@ -82,7 +82,9 @@ public sealed class HoverCard : Form
 		}
 		else
 		{
-			text3 = ((cfg == null) ? $"  第{ISOWeek.GetWeekOfYear(now)}周" : "");
+			// 无周信息时兜底也按当前「周数算法」设置（含自定义开始日期）显示；
+			// 关闭了「显示周数」则不显示，避免出现「第0周」
+			text3 = ((cfg == null) ? $"  第{Calc.WeekNo(now, 0)}周" : ((cfg.WeekInfoOn && cfg.WeekShowNum) ? $"  第{Life.WeekNo(cfg, now)}周" : ""));
 		}
 		list.Add((text2 + text3, true));
 		if (Lunar.InRange(now))

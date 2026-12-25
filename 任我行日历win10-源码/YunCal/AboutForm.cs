@@ -257,7 +257,8 @@ internal sealed class AboutForm : Form
 		AutoScaleMode = AutoScaleMode.Dpi;
 		AutoScaleDimensions = new SizeF(96f, 96f);
 		Font = new Font(UiFont.Name, 9.5f);
-		ClientSize = new Size(560, 600);
+		// 2026-12-25：窗口高度按内容收紧，消除滚动区下方那块大空白（内容底部到 ClientSize 只留 8px）
+		ClientSize = new Size(560, 506);
 		BackColor = Color.White;
 		try
 		{
@@ -307,7 +308,7 @@ internal sealed class AboutForm : Form
 		Button btnUpdate = new Button
 		{
 			Text = "检查更新",
-			Location = new Point(24, 556),
+			Location = new Point(24, 466),
 			Size = new Size(100, 30),
 			Cursor = Cursors.Hand
 		};
@@ -317,8 +318,8 @@ internal sealed class AboutForm : Form
 			ForeColor = Color.DimGray,
 			AutoSize = false,
 			AutoEllipsis = true,
-			Location = new Point(132, 562),
-			Size = new Size(290, 20)
+			Location = new Point(132, 472),
+			Size = new Size(300, 20)
 		};
 		btnUpdate.Click += async (object? _, EventArgs _) =>
 		{
@@ -367,8 +368,7 @@ internal sealed class AboutForm : Form
 			AutoSize = true,
 			Location = new Point(24, 100)
 		};
-		// 「全部功能」滚动区域高度从 326 降到 270，给底部的「数据文件夹 / 检查更新 / 确定」留足空间，
-		// 避免按钮被裁剪或遮挡（2026-12-25）。
+		// 「全部功能」滚动区（高 270），下方紧跟数据文件夹、检查更新与确定 —— 不留大块空白（2026-12-25）。
 		ScrollList scrollList = new ScrollList(Features)
 		{
 			Location = new Point(24, 124),
@@ -385,7 +385,7 @@ internal sealed class AboutForm : Form
 		Button button = new Button
 		{
 			Text = "确定",
-			Location = new Point(456, 556),
+			Location = new Point(456, 466),
 			Size = new Size(80, 30)
 		};
 		button.Click += (object? _, EventArgs _) =>

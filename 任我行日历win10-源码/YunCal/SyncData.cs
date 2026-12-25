@@ -478,6 +478,7 @@ public static class SyncData
 			["hoverWeather"] = s.HoverWeather,
 			["weekInfoOn"] = s.WeekInfoOn,
 			["weekMode"] = s.WeekNumMode,
+			["weekStart"] = s.WeekNumStart ?? "",
 			["weekShowNum"] = s.WeekShowNum,
 			["showDoy"] = s.ShowDayOfYear,
 			["showYearPct"] = s.ShowYearPct,
@@ -657,7 +658,8 @@ public static class SyncData
 		s.HoverAlmanac = B("hoverAlmanac", s.HoverAlmanac);
 		s.HoverWeather = B("hoverWeather", s.HoverWeather);
 		s.WeekInfoOn = B("weekInfoOn", s.WeekInfoOn);
-		s.WeekNumMode = I("weekMode", s.WeekNumMode, 0, 1);
+		s.WeekNumMode = I("weekMode", s.WeekNumMode, 0, 2);
+		s.WeekNumStart = Str(f, "weekStart", s.WeekNumStart ?? "");
 		s.WeekShowNum = B("weekShowNum", s.WeekShowNum);
 		s.ShowDayOfYear = B("showDoy", s.ShowDayOfYear);
 		s.ShowYearPct = B("showYearPct", s.ShowYearPct);

@@ -1978,14 +1978,28 @@ public sealed class SettingsForm : Form
 		Row("显示", Flow(new Control[3] { hvE, hvA, hvW }));
 		Section("周数和年进度");
 		CheckBox wk = Chk("显示周数、今年第几天、今年已过百分之几");
-		ComboBox wkM = Combo(new string[2] { "ISO 周数（周一起始，跨年周算到多数天所在的年）", "周日起始（1 月 1 日所在的周为第 1 周）" });
+		ComboBox wkM = Combo(new string[3] { "ISO 周数（周一起始，跨年周算到多数天所在的年）", "周日起始（1 月 1 日所在的周为第 1 周）", "自定义开始日期（该日为第 1 周的第 1 天）" });
+		DateTimePicker wkStart = new DateTimePicker
+		{
+			Format = DateTimePickerFormat.Custom,
+			CustomFormat = "yyyy-MM-dd",
+			Width = 130,
+			Value = DateTime.Today,
+			Enabled = false
+		};
 		CheckBox wkN = Chk("周数");
 		CheckBox wkD = Chk("第几天");
 		CheckBox wkP = Chk("年进度");
+		wkM.SelectedIndexChanged += (object? _, EventArgs _) =>
+		{
+			// 只有选「自定义开始日期」时日期选择器才可用，避免误改
+			wkStart.Enabled = wkM.SelectedIndex == 2;
+		};
 		Full(wk);
 		Row("周数算法", wkM);
+		Row("开始日期", wkStart);
 		Row("显示", Flow(new Control[3] { wkN, wkD, wkP }));
-		Full(Tip("显示在面板顶部日期右边、任务栏悬停卡片里；任务栏格式里可用 {周数} {年第几天} {年进度}。"));
+		Full(Tip("「自定义开始日期」：以所选日期为第 1 周的第 1 天，每 7 天一周（跨年连续编号），只影响周数显示，不影响其他功能。显示在面板顶部日期右边、任务栏悬停卡片里；任务栏格式里可用 {周数} {年第几天} {年进度}。"));
 		Section("快捷键唤出主窗口");
 		CheckBox hk = Chk("启动时快捷键被其他程序占用，弹出提示");
 		Full(Tip("唤出/隐藏日历面板的快捷键在 常规 → 快捷键 第一项“打开/关闭日历面板”，可自定义；保存设置时也会提示冲突。"));
@@ -2095,7 +2109,12 @@ public sealed class SettingsForm : Form
 			hvA.Checked = S.HoverAlmanac;
 			hvW.Checked = S.HoverWeather;
 			wk.Checked = S.WeekInfoOn;
-			wkM.SelectedIndex = Math.Clamp(S.WeekNumMode, 0, 1);
+			wkM.SelectedIndex = Math.Clamp(S.WeekNumMode, 0, 2);
+			wkStart.Enabled = wkM.SelectedIndex == 2;
+			if (DateTime.TryParseExact((S.WeekNumStart ?? "").Trim(), "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out DateTime wkStartDt))
+			{
+				try { wkStart.Value = wkStartDt; } catch { }
+			}
 			wkN.Checked = S.WeekShowNum;
 			wkD.Checked = S.ShowDayOfYear;
 			wkP.Checked = S.ShowYearPct;
@@ -2161,6 +2180,10 @@ public sealed class SettingsForm : Form
 			S.HoverWeather = hvW.Checked;
 			S.WeekInfoOn = wk.Checked;
 			S.WeekNumMode = wkM.SelectedIndex;
+			if (wkM.SelectedIndex == 2)
+			{
+				S.WeekNumStart = wkStart.Value.ToString("yyyy-MM-dd");
+			}
 			S.WeekShowNum = wkN.Checked;
 			S.ShowDayOfYear = wkD.Checked;
 			S.ShowYearPct = wkP.Checked;

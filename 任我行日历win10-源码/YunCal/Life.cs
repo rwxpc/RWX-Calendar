@@ -241,7 +241,18 @@ public static class Life
 
 	public static int WeekNo(AppSettings s, DateTime d)
 	{
-		return Calc.WeekNo(d, s?.WeekNumMode ?? 0);
+		return Calc.WeekNo(d, s?.WeekNumMode ?? 0, ParseWeekStart(s?.WeekNumStart));
+	}
+
+	/// <summary>解析「自定义周起始日」配置（yyyy-MM-dd）；非法/空返回 null。</summary>
+	public static DateTime? ParseWeekStart(string? s)
+	{
+		if (string.IsNullOrWhiteSpace(s)) return null;
+		if (DateTime.TryParseExact(s.Trim(), "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out DateTime dt))
+		{
+			return dt.Date;
+		}
+		return null;
 	}
 
 	public static double YearPct(DateTime t)

@@ -2494,11 +2494,14 @@ public sealed class ToolsForm : Form
 			Font = new Font(UiFont.Name, 30f, FontStyle.Bold),
 			Margin = new Padding(4, 6, 12, 0)
 		};
+		// 计时器信息行（「将在 15:40:34 结束 · 名称…」）：2026-12-25 改为固定列宽 + 自动换行，
+		// 名称再长也只在自己的列内向下换行，不再把右侧设置区挤瘦（左侧列宽 = 计时器列初始宽，不随内容变化）。
 		_tInfo = new Label
 		{
-			AutoSize = true,
+			AutoSize = false,
 			ForeColor = Color.DimGray,
-			Margin = new Padding(8, 2, 12, 0)
+			Margin = new Padding(8, 2, 12, 0),
+			Size = new Size(330, 20)
 		};
 		FlowLayoutPanel left = new FlowLayoutPanel
 		{
@@ -2508,6 +2511,9 @@ public sealed class ToolsForm : Form
 			Margin = new Padding(0)
 		};
 		left.Controls.AddRange(new Control[2] { _tBig, _tInfo });
+		// 左侧列宽固定（初始列宽 346），右侧设置区（flowLayoutPanel）占满剩余宽度，不被左侧内容压缩
+		left.MinimumSize = new Size(346, 0);
+		left.MaximumSize = new Size(346, 0);
 		FlowLayoutPanel row1 = new FlowLayoutPanel
 		{
 			AutoSize = true,
@@ -2759,12 +2765,15 @@ public sealed class ToolsForm : Form
 		};
 		FlowLayoutPanel flowLayoutPanel = new FlowLayoutPanel
 		{
-			AutoSize = true,
+			AutoSize = false,
+			Dock = DockStyle.Fill,
 			FlowDirection = FlowDirection.TopDown,
 			WrapContents = false,
 			Margin = new Padding(0)
 		};
 		flowLayoutPanel.Controls.AddRange(new Control[6] { row1, row2, rowA, row3, row4, tip });
+		// 左侧固定 346px（计时器列初始宽），右侧设置区 Dock=Fill 占满剩下的全部空间；
+		// 窗口缩放时只改右列宽度，左列不被输入内容撑大、右列也不会被压缩。
 		TableLayoutPanel tableLayoutPanel = new TableLayoutPanel
 		{
 			Dock = DockStyle.Top,
@@ -2772,10 +2781,19 @@ public sealed class ToolsForm : Form
 			ColumnCount = 2,
 			RowCount = 1
 		};
-		tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+		tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 346f));
 		tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		tableLayoutPanel.Controls.Add(left, 0, 0);
 		tableLayoutPanel.Controls.Add(flowLayoutPanel, 1, 0);
+		tableLayoutPanel.Resize += (object? _, EventArgs _) =>
+		{
+			// 左列固定宽 → 右列高度按内容自然撑开（与左列同高，保证 tip 换行后底部不被裁切）
+			int h = Math.Max(left.PreferredSize.Height, flowLayoutPanel.PreferredSize.Height);
+			if (h > 0 && tableLayoutPanel.Height != h)
+			{
+				tableLayoutPanel.Height = h;
+			}
+		};
 		timerBox.Controls.Add(tableLayoutPanel);
 		_tStart.Click += (object? _, EventArgs _) =>
 		{
@@ -3528,6 +3546,19 @@ public sealed class ToolsForm : Form
 			text = (TimerService.Stopped ? "已停止（点“复位”回到设定时长）" : "未开始");
 		}
 		tInfo.Text = text;
+		// 固定列宽内自动换行：按实际文字重新测量高度（宽度不变，仍为 330），不挤压右侧设置区
+		try
+		{
+			int needH = TextRenderer.MeasureText(text, tInfo.Font, new Size(330, 0), TextFormatFlags.WordBreak).Height;
+			if (needH < 16) needH = 16;
+			if (tInfo.Height != needH)
+			{
+				tInfo.Height = needH;
+			}
+		}
+		catch
+		{
+		}
 		Button tPause = _tPause;
 		Button tStop = _tStop;
 		bool flag = (_tPlus.Enabled = TimerService.Running);

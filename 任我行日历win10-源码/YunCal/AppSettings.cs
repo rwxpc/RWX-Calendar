@@ -535,6 +535,9 @@ public class AppSettings
 
 	public int WeekNumMode { get; set; }
 
+	/// <summary>周数算法「自定义开始日期」（yyyy-MM-dd），WeekNumMode=2 时生效：该日为第 1 周第 1 天。</summary>
+	public string WeekNumStart { get; set; } = "";
+
 	public bool WeekShowNum { get; set; } = true;
 
 	public bool ShowDayOfYear { get; set; } = true;

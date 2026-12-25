@@ -230,7 +230,11 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 		// 注意：系统时钟模式的自定义文字靠 longrl4.dll 钩 GetTimeFormatW/GetDateFormatW 实现，
 		// Win11 新任务栏（XAML）不调用这两个 API，SysClock.Apply 会改为写系统区域格式（sShortTime 等）
 		// 并广播 WM_SETTINGCHANGE → 系统时钟自身显示自定义两行文字，所以 Win11 上不再叠加覆盖窗口。
-		_cover = S.ClockKind == 1 && S.SysCustom && S.SysAutoCover && SysClock.NotShown;
+		// Win7 经典任务栏（TrayClockWClass 可见）：文字由「系统格式」给出，再叠加覆盖窗口只会在系统时钟上
+		// 多画一层（图标会单独飘在时钟旁），所以经典任务栏一律不建覆盖窗口，纯系统时钟模式；
+		// 若系统确实没显示出自定义内容，由下方 Status 给出提示，用户可改「独立时钟」模式。
+		bool legacyTray = SysClock.IsLegacyTray();
+		_cover = !legacyTray && S.ClockKind == 1 && S.SysCustom && S.SysAutoCover && SysClock.NotShown;
 		if (S.ClockKind == 1)
 		{
 			// 周期性重查（每 30 秒），让系统时钟恢复显示后能自动切回「系统时钟」模式
@@ -238,7 +242,7 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 			{
 				_lastCoverCheck = DateTime.Now;
 				SysClock.CheckShown(S, now);
-				_cover = S.SysCustom && S.SysAutoCover && SysClock.NotShown;
+				_cover = !legacyTray && S.SysCustom && S.SysAutoCover && SysClock.NotShown;
 			}
 		}
 		if (S.ClockKind == 1 && !_cover)
@@ -258,7 +262,8 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 			SysClock.Apply(S, now);
 			SysClock.CheckShown(S, now);
 			// 本次 Tick 内刚判定为「没显示自定义内容」→ 立刻转入覆盖模式（不再多等一轮，避免闪烁）
-			if (S.SysCustom && S.SysAutoCover && SysClock.NotShown)
+			// 经典任务栏除外：它走系统格式、不叠加覆盖窗口
+			if (!legacyTray && S.SysCustom && S.SysAutoCover && SysClock.NotShown)
 			{
 				_cover = true;
 			}
@@ -282,7 +287,7 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 					RightClick?.Invoke();
 				});
 				SysClock.UpdateIcon(S, now, S.HideInFullscreen && Native.ForegroundIsFullscreen());
-				Status = (S.SysCustom && ClockHook.LastError != "") ? "系统时钟（自定义样式未生效：" + ClockHook.LastError + "）" : "系统时钟";
+				Status = (S.SysCustom && SysClock.NotShown) ? "系统时钟（自定义样式未生效：系统时钟未显示出自定义内容，请改用「独立时钟」模式）" : ((S.SysCustom && ClockHook.LastError != "" && !legacyTray) ? ("系统时钟（自定义样式未生效：" + ClockHook.LastError + "）") : "系统时钟");
 				return;
 			}
 		}
