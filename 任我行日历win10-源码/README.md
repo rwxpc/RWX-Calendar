@@ -155,3 +155,5 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 - 构建：`-p:Win7Edition=true` 会编译出 `任我行日历-Win7版.exe`（编译期禁注入），默认配置为 Win10/11 版。
 
 > 兼容版（net48 工程 `任我行日历2.0.1-源码/`）另有 UNC 网络路径下点击「设置」无响应的修复（`YunCal/Environment.cs` 的安全图标获取），本工程为 .NET 8，不涉及。
+
+界面实拍截图见仓库根目录 [`docs/screenshots/`](../docs/screenshots/README.md)，根目录 `README.md` 的「界面预览」章节已引用（Win10/11 版与兼容版界面一致）。

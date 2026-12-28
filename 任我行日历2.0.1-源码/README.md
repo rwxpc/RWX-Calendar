@@ -40,6 +40,10 @@ dotnet build 任我行日历.csproj -c Release
 - 首次启动若检测到旧版多功能日历的 `%APPDATA%\electron-calendar\events.json` / `todos.json`，
   会按标题+日期+时间去重导入一次（`.legacy-imported` 标记，不覆盖已有数据）。
 
+## 界面预览
+
+2.1.0 实拍截图见仓库根目录 [`docs/screenshots/`](../docs/screenshots/README.md)，根目录 `README.md` 的「界面预览」章节已引用（三个版本界面一致）。
+
 ## 许可与来源说明
 
 - 本工程为内部重构产物，基于本机 `龙日历.exe`（v6.8.7）的反编译结果。
