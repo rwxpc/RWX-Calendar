@@ -21,7 +21,6 @@ public sealed class SchedulePanel : Form
 
     private readonly Label _title = new Label();
     private readonly Label _sub = new Label();
-    private readonly Button _close = new Button();
     private readonly DateTimePicker _time = new DateTimePicker();
     private readonly CheckBox _allDay = new CheckBox();
     private readonly Button _remind = new Button();
@@ -60,16 +59,55 @@ public sealed class SchedulePanel : Form
 
     public static void ShowOnce(AppSettings s, DateTime day)
     {
+        // 复用已打开的窗口；窗口若处于不可见/异常状态，先清理再重建
         if (_open != null && !_open.IsDisposed)
         {
-            _open._day = day;
-            _open.RefreshAll();
-            _open.Activate();
-            return;
+            try
+            {
+                _open._day = day;
+                _open.RefreshAll();
+                if (!_open.Visible) _open.Show();
+                _open.Activate();
+                _open.BringToFront();
+                return;
+            }
+            catch (Exception e)
+            {
+                Program.Log(e);
+                try { _open.Dispose(); } catch { }
+                _open = null;
+            }
         }
-        _open = new SchedulePanel(s, day);
-        _open.Show();
-        _open.Activate();
+        else
+        {
+            _open = null;
+        }
+        try
+        {
+            SchedulePanel p = new SchedulePanel(s, day);
+            _open = p;
+            p.Show();
+            p.Activate();
+            p.BringToFront();
+        }
+        catch (Exception e)
+        {
+            // 图标等资源异常不能让「设置日程 / 查看当日日程」表现为点击无反应
+            Program.Log(e);
+            _open = null;
+            try
+            {
+                SchedulePanel p2 = new SchedulePanel(s, day);
+                _open = p2;
+                p2.Show();
+                p2.Activate();
+            }
+            catch (Exception e2)
+            {
+                Program.Log(e2);
+                _open = null;
+            }
+        }
     }
 
     private SchedulePanel(AppSettings s, DateTime day)
@@ -104,18 +142,6 @@ public sealed class SchedulePanel : Form
         _sub.ForeColor = Color.FromArgb(138, 145, 158);
         _sub.AutoSize = true;
         _sub.Location = new Point(padL + 1, 36);
-
-        _close.Text = "✕";
-        _close.Font = new Font(UiFont.Name, 10f);
-        _close.ForeColor = Color.FromArgb(120, 128, 140);
-        _close.AutoSize = false;
-        _close.Size = new Size(28, 28);
-        _close.Location = new Point(ClientSize.Width - padR - 28, 10);
-        _close.FlatStyle = FlatStyle.Flat;
-        _close.FlatAppearance.BorderSize = 0;
-        _close.BackColor = Color.White;
-        _close.Cursor = Cursors.Hand;
-        _close.Click += (object? _, EventArgs _) => Close();
 
         // —— 输入卡片：白底淡灰描边，顶部一行（时间 + 全天 + 颜色），第二行（内容 + 添加按钮）——
         Panel card = new Panel
@@ -256,7 +282,7 @@ public sealed class SchedulePanel : Form
         _list.BackColor = Color.White;
         _list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
 
-        Controls.AddRange(new Control[] { _title, _sub, _close, card, divider, _listHead, _count, _list });
+        Controls.AddRange(new Control[] { _title, _sub, card, divider, _listHead, _count, _list });
         _content.KeyDown += (object? _, KeyEventArgs e) =>
         {
             if (e.KeyCode == Keys.Return && (ModifierKeys & Keys.Control) == Keys.None)

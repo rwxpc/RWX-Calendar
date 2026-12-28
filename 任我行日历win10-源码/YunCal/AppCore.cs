@@ -1291,7 +1291,7 @@ internal sealed class AppCore : ApplicationContext
 			Add("倒计时 / 计时器", "countdown");
 			Add("闹钟", "alarm");
 			Add("待办", "todo");
-			Add("日程面板", "schedule");
+			Add("日程", "schedule");
 			Add("待办事项", "desktodo");
 			Add("快速添加日程…", "quickAdd");
 			Add("日程视图（周/列表/年/多月）", "views");

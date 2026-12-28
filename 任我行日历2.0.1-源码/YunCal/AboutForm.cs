@@ -402,7 +402,8 @@ internal sealed class AboutForm : Form
 				logo.Image?.Dispose();
 				title.Font.Dispose();
 				head.Font.Dispose();
-				Icon?.Dispose();
+				// 不释放 Icon：它来自 YunCal.Environment.AppIcon 的独立副本/共享缓存，
+				// Dispose 会让后续窗口 Show() 抛 ObjectDisposedException（日程窗口打不开）。
 			}
 			catch
 			{

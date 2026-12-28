@@ -35,72 +35,87 @@ internal static class Environment
 	/// 安全获取程序图标。.NET Framework 4.8 的 Icon.ExtractAssociatedIcon 在 UNC 网络路径下
 	/// 会抛 ArgumentException（“filePath 无效”），导致 SettingsForm 等窗口构造失败、点击设置无响应。
 	/// 依次尝试：直接提取 → Shell SHGetFileInfo → 本地临时副本 → 系统默认图标。
+	/// 注意：每次返回 _appIcon 的独立克隆。若返回共享实例，任一窗口关闭时 Dispose 图标
+	/// 会让后续窗口 Show() 在 Form.UpdateWindowIcon → Icon.get_Handle() 抛
+	/// ObjectDisposedException，表现为「设置日程 / 查看当日日程」点击无反应（重启进程才恢复）。
 	/// </summary>
 	public static Icon AppIcon
 	{
 		get
 		{
-			if (_appIcon != null)
+			EnsureIcon();
+			try
+			{
+				return (Icon)_appIcon.Clone();
+			}
+			catch
 			{
 				return _appIcon;
 			}
-			string path = ProcessPath;
-			if (!string.IsNullOrEmpty(path))
+		}
+	}
+
+	private static void EnsureIcon()
+	{
+		if (_appIcon != null)
+		{
+			return;
+		}
+		string path = ProcessPath;
+		if (!string.IsNullOrEmpty(path))
+		{
+			try
 			{
-				try
+				_appIcon = System.Drawing.Icon.ExtractAssociatedIcon(path);
+				if (_appIcon != null)
 				{
-					_appIcon = System.Drawing.Icon.ExtractAssociatedIcon(path);
-					if (_appIcon != null)
-					{
-						return _appIcon;
-					}
-				}
-				catch (Exception e)
-				{
-					Program.Log(new Exception("提取程序图标失败（可能是网络路径），改用 Shell 图标：" + e.Message));
-				}
-				try
-				{
-					_appIcon = ExtractShellIcon(path);
-					if (_appIcon != null)
-					{
-						return _appIcon;
-					}
-				}
-				catch (Exception e)
-				{
-					Program.Log(new Exception("Shell 提取程序图标失败，改用本地临时副本：" + e.Message));
-				}
-				try
-				{
-					string temp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rwxcal_icon_" + ProcessId + ".exe");
-					System.IO.File.Copy(path, temp, true);
-					try
-					{
-						_appIcon = System.Drawing.Icon.ExtractAssociatedIcon(temp);
-					}
-					finally
-					{
-						try
-						{
-							System.IO.File.Delete(temp);
-						}
-						catch
-						{
-						}
-					}
-					if (_appIcon != null)
-					{
-						return _appIcon;
-					}
-				}
-				catch
-				{
+					return;
 				}
 			}
-			_appIcon = SystemIcons.Application;
-			return _appIcon;
+			catch (Exception e)
+			{
+				Program.Log(new Exception("提取程序图标失败（可能是网络路径），改用 Shell 图标：" + e.Message));
+			}
+			try
+			{
+				_appIcon = ExtractShellIcon(path);
+				if (_appIcon != null)
+				{
+					return;
+				}
+			}
+			catch (Exception e)
+			{
+				Program.Log(new Exception("Shell 提取程序图标失败，改用本地临时副本：" + e.Message));
+			}
+			try
+			{
+				string temp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rwxcal_icon_" + ProcessId + ".exe");
+				System.IO.File.Copy(path, temp, true);
+				try
+				{
+					_appIcon = System.Drawing.Icon.ExtractAssociatedIcon(temp);
+				}
+				finally
+				{
+					try
+					{
+						System.IO.File.Delete(temp);
+					}
+					catch
+					{
+					}
+				}
+				if (_appIcon != null)
+				{
+					return;
+				}
+			}
+			catch
+			{
+			}
 		}
+		_appIcon = SystemIcons.Application;
 	}
 
 	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

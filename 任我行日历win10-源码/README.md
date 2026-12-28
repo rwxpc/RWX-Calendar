@@ -156,4 +156,6 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 
 > 兼容版（net48 工程 `任我行日历2.0.1-源码/`）另有 UNC 网络路径下点击「设置」无响应的修复（`YunCal/Environment.cs` 的安全图标获取），本工程为 .NET 8，不涉及。
 
+**修复补丁**：主菜单「日程面板」改名「日程」；日程对话框移除与标题栏重复的内容区关闭按钮；`SchedulePanel.ShowOnce` 增加异常兜底与窗口复用状态修复（本工程图标每次独立创建，不存在兼容版的共享图标释放问题）。
+
 界面实拍截图见仓库根目录 [`docs/screenshots/`](../docs/screenshots/README.md)，根目录 `README.md` 的「界面预览」章节已引用（Win10/11 版与兼容版界面一致）。
