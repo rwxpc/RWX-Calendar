@@ -224,25 +224,20 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 			return;
 		}
 		WxIcon.Animate = S.AnimWeatherIcon;
-		// 系统时钟模式（ClockKind=1）下：
-		//  · Win7 经典任务栏（TrayClockWClass 可见）：系统格式只能给出「两行普通文字」，无法完整还原自定义样式，
-		//    因此一律用覆盖窗（YunCalClock，与龙日历 3.2 一致：TOPUP 窗口覆盖系统时钟上方自绘完整样式），
-		//    不写系统格式、不注入 explorer（关机不会触发 explorer 内 DLL 析构崩溃），点击/悬停由鼠标钩子接管。
-		//  · Win11 新任务栏（XAML）：系统不支持自定义格式、钩子无效，SysClock.Apply 改为写系统区域格式（sShortTime 等）
-		//    并广播 WM_SETTINGCHANGE → 系统时钟自身显示自定义两行文字，所以 Win11 不再叠加覆盖窗口。
-		//  · Win10：钩子有效，保持系统时钟模式；若系统未显示自定义内容（Notify）则回退覆盖模式（SysAutoCover）。
-		bool legacyTray = SysClock.IsLegacyTray() && SysClock.CanCoverLegacy();
-		_cover = (legacyTray || (S.ClockKind == 1 && S.SysAutoCover && SysClock.NotShown)) && S.SysCustom && S.ClockKind == 1;
-		if (S.ClockKind == 1 && !legacyTray)
+#if WIN7_EDITION
+		// Win7 专用版：始终用覆盖窗自绘完整时钟（不注入 explorer、不写系统区域格式、不叠加独立图标窗）
+		_cover = S.ClockKind == 1 && S.SysCustom;
+#else
+		// Win10/11 统一通过 longrl32/longrl64.dll 钩子 + 共享内存真正接管系统时钟；
+		// 仅当系统时钟确实未显示自定义内容（Notify）时才回退覆盖模式（SysAutoCover）。
+		_cover = S.ClockKind == 1 && S.SysCustom && S.SysAutoCover && SysClock.NotShown;
+		if (S.ClockKind == 1 && !_cover && (DateTime.Now - _lastCoverCheck).TotalSeconds >= 30.0)
 		{
-			// 周期性重查（每 30 秒），让系统时钟恢复显示后能自动切回「系统时钟」模式
-			if ((DateTime.Now - _lastCoverCheck).TotalSeconds >= 30.0)
-			{
-				_lastCoverCheck = DateTime.Now;
-				SysClock.CheckShown(S, now);
-				_cover = S.SysCustom && S.SysAutoCover && SysClock.NotShown;
-			}
+			_lastCoverCheck = DateTime.Now;
+			SysClock.CheckShown(S, now);
+			_cover = S.SysCustom && S.SysAutoCover && SysClock.NotShown;
 		}
+#endif
 		if (S.ClockKind == 1 && !_cover)
 		{
 			if (Handle != IntPtr.Zero)
@@ -284,7 +279,7 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 					RightClick?.Invoke();
 				});
 				SysClock.UpdateIcon(S, now, S.HideInFullscreen && Native.ForegroundIsFullscreen());
-				Status = (S.SysCustom && SysClock.NotShown) ? "系统时钟（自定义样式未生效：系统时钟未显示出自定义内容，已自动改为覆盖系统时钟显示）" : ((S.SysCustom && ClockHook.LastError != "") ? ("系统时钟（自定义样式未生效：" + ClockHook.LastError + "）") : "系统时钟");
+				Status = ((S.SysCustom && ClockHook.LastError != "") ? ("系统时钟（自定义样式未生效：" + ClockHook.LastError + "）") : ((S.SysCustom && SysClock.NotShown) ? "系统时钟（这个 Windows 版本的任务栏时钟没有显示自定义内容，已停止叠加图标；可改用“独立时钟”）" : "系统时钟"));
 				return;
 			}
 		}
@@ -313,9 +308,11 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 		}
 		if (_cover)
 		{
-			Status = legacyTray
-				? "系统时钟（Win7 经典任务栏：已用覆盖窗完整替换时钟样式）"
-				: "系统时钟（这个 Windows 版本的任务栏时钟不显示自定义内容，已自动改为覆盖在系统时钟上显示）";
+#if WIN7_EDITION
+			Status = "系统时钟（Win7 专用版：覆盖窗接管，不注入 explorer，不修改系统区域格式）";
+#else
+			Status = "系统时钟（这个 Windows 版本的任务栏时钟不显示自定义内容，已自动改为覆盖在系统时钟上显示）";
+#endif
 		}
 		if (Handle == IntPtr.Zero || num != _tray || num2 != _mode || !Native.IsWindow(Handle))
 		{
@@ -536,7 +533,12 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 				Render((_rl1 == "") ? Fmt.Line(S.Line1, DateTime.Now) : _rl1, _rl2, scale);
 			}
 			num5 = clock2.Right + num;
+#if WIN7_EDITION
+			// Win7 经典任务栏：取任务栏垂直中部、覆盖窗左侧 12px 的背景色，避开圆角/边角透明区
+			SampleBack(num5 - _w - 12, rt.Top + rt.Height / 2);
+#else
 			SampleBack(num5 - _w - 3, rt.Top + Math.Max(2, (int)(3f * scale)));
+#endif
 			// 系统偶尔会把覆盖窗口压到下面，每 1.5 秒重新置顶并重定位一次
 			if ((DateTime.Now - _lastCoverRelocate).TotalSeconds >= 1.5)
 			{
@@ -642,6 +644,10 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 			uint pixel = Native.GetPixel(dC, x, y);
 			if (pixel == uint.MaxValue)
 			{
+#if WIN7_EDITION
+				// 采样失败时回退为 Win7 默认深色任务栏，保证覆盖窗完全不透明
+				_back = Color.FromArgb(255, 30, 30, 30);
+#endif
 				return;
 			}
 			Color color = Color.FromArgb(255, (int)(pixel & 0xFF), (int)((pixel >> 8) & 0xFF), (int)((pixel >> 16) & 0xFF));
@@ -704,7 +710,12 @@ public sealed class TaskbarClock : NativeWindow, IDisposable
 		}
 		using (Graphics graphics = _surf.Begin(_w, _h))
 		{
+#if WIN7_EDITION
+			// Win7 版：覆盖窗必须不透明，彻底遮住系统时钟，杜绝双层文字重影
+			graphics.Clear(_cover ? ((_back.A == 0) ? Color.FromArgb(255, 30, 30, 30) : _back) : Color.FromArgb(1, 0, 0, 0));
+#else
 			graphics.Clear((_cover && _back.A != 0) ? _back : Color.FromArgb(1, 0, 0, 0));
+#endif
 			graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 			graphics.SmoothingMode = SmoothingMode.AntiAlias;
 			MakeFonts(scale);

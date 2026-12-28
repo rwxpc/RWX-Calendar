@@ -21,7 +21,7 @@ public class AppSettings
 
 	public string Line1 { get; set; } = "yyyy-MM-dd HH:mm:ss";
 
-	public string Line2 { get; set; } = "{农历} {星期} {温度}";
+	public string Line2 { get; set; } = "{星期} {温度}";
 
 	public float FontSize { get; set; } = 9f;
 
@@ -726,11 +726,31 @@ public class AppSettings
 		return false;
 	}
 
+	/// <summary>加载旧配置时自动清理已废弃的农历日字段，避免任务栏继续显示农历日。</summary>
+	private static string StripLunarDay(string format)
+	{
+		if (string.IsNullOrEmpty(format)) return format;
+		string s = format.Replace("{农历日}", "").Replace("{农历}", "");
+		while (s.Contains("  ")) s = s.Replace("  ", " ");
+		return s.Trim();
+	}
+
+	private static AppSettings Parse(string json)
+	{
+		AppSettings s = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+		s.Line1 = StripLunarDay(s.Line1);
+		s.Line2 = Fmt.DedupeWeekday(s.Line1, StripLunarDay(s.Line2));
+		// 旧版「真人语音 / 离线女声 / 系统语音」索引统一归到中文语音（Windows SAPI）
+		if (s.BroadcastVoice < 0 || s.BroadcastVoice > 1) s.BroadcastVoice = 0;
+		if (s.ChimeVoice < 0 || s.ChimeVoice > 2) s.ChimeVoice = 0;
+		return s;
+	}
+
 	public static AppSettings Load()
 	{
 		try
 		{
-			return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Paths.File("settings.json"))) ?? new AppSettings();
+			return Parse(File.ReadAllText(Paths.File("settings.json")));
 		}
 		catch
 		{
@@ -739,7 +759,7 @@ public class AppSettings
 			{
 				try
 				{
-					return JsonSerializer.Deserialize<AppSettings>(text) ?? new AppSettings();
+					return Parse(text);
 				}
 				catch
 				{

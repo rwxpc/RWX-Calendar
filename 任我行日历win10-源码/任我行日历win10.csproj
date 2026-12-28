@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <AssemblyName>任我行日历win10</AssemblyName>
+    <Win7Edition Condition="'$(Win7Edition)' == ''">false</Win7Edition>
+    <AssemblyName Condition="'$(Win7Edition)' == 'true'">任我行日历-Win7版</AssemblyName>
+    <AssemblyName Condition="'$(Win7Edition)' != 'true'">任我行日历win10</AssemblyName>
+    <DefineConstants Condition="'$(Win7Edition)' == 'true'">$(DefineConstants);WIN7_EDITION</DefineConstants>
     <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>True</UseWindowsForms>
@@ -73,7 +76,8 @@
     <None Remove="voice.v2230.mp3" />
     <None Remove="voice.v2300.mp3" />
     <None Remove="voice.v2330.mp3" />
-    <None Remove="YunCal.longrl.dll" />
+    <None Remove="YunCal.longrl32.dll" />
+    <None Remove="YunCal.longrl64.dll" />
     <None Remove="tts.msvcp140.dll" />
     <None Remove="tts.vcruntime140.dll" />
     <None Remove="tts.vcruntime140_1.dll" />
@@ -132,7 +136,8 @@
     <EmbeddedResource Include="voice.v2230.mp3" LogicalName="voice.v2230.mp3" />
     <EmbeddedResource Include="voice.v2300.mp3" LogicalName="voice.v2300.mp3" />
     <EmbeddedResource Include="voice.v2330.mp3" LogicalName="voice.v2330.mp3" />
-    <EmbeddedResource Include="YunCal.longrl.dll" LogicalName="YunCal.longrl.dll" />
+    <EmbeddedResource Include="YunCal.longrl32.dll" LogicalName="YunCal.longrl32.dll" Condition="'$(Win7Edition)' != 'true'" />
+    <EmbeddedResource Include="YunCal.longrl64.dll" LogicalName="YunCal.longrl64.dll" Condition="'$(Win7Edition)' != 'true'" />
     <EmbeddedResource Include="tts.msvcp140.dll" LogicalName="tts.msvcp140.dll" />
     <EmbeddedResource Include="tts.vcruntime140.dll" LogicalName="tts.vcruntime140.dll" />
     <EmbeddedResource Include="tts.vcruntime140_1.dll" LogicalName="tts.vcruntime140_1.dll" />

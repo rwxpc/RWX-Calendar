@@ -291,7 +291,8 @@ public static class WeatherVoice
 
 	public static readonly string[] EdgeVoices = new string[4] { "zh-CN-XiaoxiaoNeural", "zh-CN-XiaoyiNeural", "zh-CN-YunxiNeural", "zh-CN-YunjianNeural" };
 
-	public static readonly string[] BroadcastVoices = new string[6] { "晓晓 · 真人女声（在线，推荐）", "晓伊 · 真人女声（在线）", "云希 · 真人男声（在线）", "云健 · 真人男声（在线）", "离线女声（首次使用自动下载）", "系统语音（Windows）" };
+	// 统一使用 Windows 内置中文语音（SAPI zh-CN），不再依赖联网「真人语音」或内置录音
+	public static readonly string[] BroadcastVoices = new string[2] { "中文语音（Windows 慧慧，推荐）", "中文语音（Windows 系统默认）" };
 
 	private static short[] _bgm;
 
@@ -974,32 +975,8 @@ public static class WeatherVoice
 
 	private static byte[] SynthVoice(int bv, bool sapi, string text, bool useMusic)
 	{
-		byte[] array = null;
-		if (sapi)
-		{
-			return SapiWav(text);
-		}
-		if (bv < EdgeVoices.Length)
-		{
-			byte[] array2 = EdgeTts.Synthesize(text, EdgeVoices[bv], "-6%");
-			if (array2 != null)
-			{
-				array = Audio.Mp3ToWav(array2, 22050);
-			}
-			else
-			{
-				Program.Log(new Exception("真人语音（在线）失败，改用离线语音：" + EdgeTts.LastError));
-			}
-		}
-		if (array == null)
-		{
-			array = NeuralTts.Synthesize(ForPiper(text));
-		}
-		if ((array == null) & useMusic)
-		{
-			array = SapiWav(text);
-		}
-		return array;
+		// 所有播报统一走中文 SAPI 语音，清晰可懂、无需联网
+		return SapiWav(text);
 	}
 
 	private static byte[] CacheGet(string key)
@@ -1087,8 +1064,21 @@ public static class WeatherVoice
 		});
 	}
 
+		/// <summary>把数字、时间转成适合中文语音朗读的文本，供 SAPI 直接朗读时复用。</summary>
+	public static string ForSpeech(string t) => ForPiper(t);
+
 	private static string ForPiper(string t)
 	{
+		if (string.IsNullOrEmpty(t)) return "";
+		// 时间读成「几点几分几秒」，避免中文语音把冒号念成「冒号」
+		t = Regex.Replace(t, @"\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b", (Match m) =>
+		{
+			int h = int.Parse(m.Groups[1].Value);
+			int mi = int.Parse(m.Groups[2].Value);
+			string s = Cn(h) + "点" + Cn(mi) + "分";
+			if (m.Groups[3].Success) s += Cn(int.Parse(m.Groups[3].Value)) + "秒";
+			return s;
+		});
 		return Regex.Replace(t, "\\d+(\\.\\d+)?", (Match m) =>
 		{
 			string[] array = m.Value.Split('.');
@@ -1176,14 +1166,20 @@ public static class WeatherVoice
 			SpeechSynthesizer val = new SpeechSynthesizer();
 			try
 			{
-				InstalledVoice val2 = val.GetInstalledVoices().FirstOrDefault((InstalledVoice v) => v.Enabled && v.VoiceInfo.Culture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase));
+				// 优先选中文（zh-CN）女声，确保播报清晰可懂
+				InstalledVoice val2 = val.GetInstalledVoices()
+					.Where((InstalledVoice v) => v.Enabled && v.VoiceInfo.Culture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+					.OrderByDescending((InstalledVoice v) => v.VoiceInfo.Culture.Name.Equals("zh-CN", StringComparison.OrdinalIgnoreCase))
+					.FirstOrDefault();
 				if (val2 != null)
 				{
 					val.SelectVoice(val2.VoiceInfo.Name);
 				}
+				val.Rate = 0;
+				val.Volume = 100;
 				using MemoryStream memoryStream = new MemoryStream();
 				val.SetOutputToAudioStream((Stream)memoryStream, new SpeechAudioFormatInfo(22050, (AudioBitsPerSample)16, (AudioChannel)1));
-				val.Speak(text);
+				val.Speak(ForPiper(text));
 				byte[] array = memoryStream.ToArray();
 				float[] array2 = new float[array.Length / 2];
 				for (int num = 0; num < array2.Length; num++)

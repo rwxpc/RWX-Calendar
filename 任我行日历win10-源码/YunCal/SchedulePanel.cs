@@ -24,6 +24,9 @@ public sealed class SchedulePanel : Form
     private readonly Button _close = new Button();
     private readonly DateTimePicker _time = new DateTimePicker();
     private readonly CheckBox _allDay = new CheckBox();
+    private readonly Button _remind = new Button();
+    private readonly ToolTip _tip = new ToolTip();
+    private List<int> _remindSel = null; // null=按默认提醒设置；空列表=不提醒；非空=显式提醒时机
     private readonly ComboBox _color = new ComboBox();
     private readonly TextBox _content = new TextBox();
     private readonly Button _add = new Button();
@@ -147,6 +150,62 @@ public sealed class SchedulePanel : Form
         foreach (var c in Colors) _color.Items.Add(c.name);
         _color.SelectedIndex = 0;
 
+        // 红框位置：提醒（可选）——与「编辑日程」的提醒（可多选）选项完全一致的多选下拉
+        _remind.Text = "提醒（可选）";
+        _remind.AutoSize = false;
+        _remind.Size = new Size(126, 26);
+        _remind.Font = new Font(UiFont.Name, 9.5f);
+        _remind.FlatStyle = FlatStyle.Flat;
+        _remind.FlatAppearance.BorderColor = Color.FromArgb(210, 216, 228);
+        _remind.BackColor = Color.White;
+        _remind.Location = new Point(200, 11);
+        _remind.Cursor = Cursors.Hand;
+        ContextMenuStrip remMenu = new ContextMenuStrip();
+        ToolStripMenuItem defaultItem = new ToolStripMenuItem("按默认设置提醒") { Tag = -2 };
+        remMenu.Items.Add(defaultItem);
+        remMenu.Items.Add(new ToolStripSeparator());
+        foreach (int m in EventEditForm.Choices)
+        {
+            ToolStripMenuItem mi = new ToolStripMenuItem(EventEditForm.ChoiceText(m))
+            {
+                CheckOnClick = true,
+                Tag = m
+            };
+            remMenu.Items.Add(mi);
+        }
+        remMenu.Items.Add(new ToolStripSeparator());
+        ToolStripMenuItem noneItem = new ToolStripMenuItem("不提醒") { Tag = -1 };
+        remMenu.Items.Add(noneItem);
+        foreach (ToolStripItem it in remMenu.Items)
+        {
+            if (it is ToolStripMenuItem mi) mi.Click += (object? _, EventArgs _) =>
+            {
+                int tag = mi.Tag is int v ? v : 0;
+                if (tag == -2)
+                {
+                    foreach (ToolStripItem it2 in remMenu.Items)
+                        if (it2 is ToolStripMenuItem mi2 && mi2.CheckOnClick) mi2.Checked = false;
+                    _remindSel = null;
+                }
+                else if (tag == -1)
+                {
+                    foreach (ToolStripItem it2 in remMenu.Items)
+                        if (it2 is ToolStripMenuItem mi2 && mi2.CheckOnClick) mi2.Checked = false;
+                    _remindSel = new List<int>();
+                }
+                else
+                {
+                    List<int> sel = new List<int>();
+                    foreach (ToolStripItem it2 in remMenu.Items)
+                        if (it2 is ToolStripMenuItem mi2 && mi2.CheckOnClick && mi2.Checked && mi2.Tag is int m2) sel.Add(m2);
+                    _remindSel = sel;
+                }
+                UpdateRemindText();
+            };
+        }
+        _remind.Click += (object? _, EventArgs _) => remMenu.Show(_remind, new Point(0, _remind.Height));
+        UpdateRemindText();
+
         // 第二行：内容输入（留白充足的多行框）+ 添加按钮（等高 42）
         _content.Font = new Font(UiFont.Name, 10.5f);
         _content.Location = new Point(14, 54);
@@ -172,7 +231,7 @@ public sealed class SchedulePanel : Form
             _time.ForeColor = _allDay.Checked ? Color.FromArgb(170, 175, 185) : Color.Black;
         };
 
-        card.Controls.AddRange(new Control[] { _time, _allDay, _color, _content, _add });
+        card.Controls.AddRange(new Control[] { _time, _allDay, _remind, _color, _content, _add });
 
         // —— 分隔线 + 列表标题行 ——
         Panel divider = new Panel { Location = new Point(padL, 188), Size = new Size(innerW, 1), BackColor = Color.FromArgb(233, 236, 242) };
@@ -217,6 +276,26 @@ public sealed class SchedulePanel : Form
         RefreshAll();
     }
 
+    private void UpdateRemindText()
+    {
+        if (_remindSel == null)
+        {
+            _remind.Text = "提醒（可选）";
+            _tip.SetToolTip(_remind, "按默认提醒设置（到点 + 设置中的提前提醒）");
+        }
+        else if (_remindSel.Count == 0)
+        {
+            _remind.Text = "不提醒";
+            _tip.SetToolTip(_remind, "此日程不提醒");
+        }
+        else
+        {
+            string full = string.Join("、", _remindSel.Select(EventEditForm.ChoiceText));
+            _remind.Text = _remindSel.Count == 1 ? full : $"提醒·{_remindSel.Count}项";
+            _tip.SetToolTip(_remind, full);
+        }
+    }
+
     private void Add()
     {
         string text = _content.Text.Trim();
@@ -230,13 +309,15 @@ public sealed class SchedulePanel : Form
         {
             time = _time.Value.ToString("HH:mm:ss");
         }
+        bool hasRemind = _remindSel == null || _remindSel.Count > 0;
         CalEvent ev = new CalEvent
         {
             Title = text,
             Date = _day,
             Time = time,
             Repeat = Repeat.None,
-            Remind = true,
+            Remind = hasRemind,
+            Reminders = _remindSel == null ? null : (hasRemind ? new List<int>(_remindSel) : new List<int> { -1 }),
             State = "pending",
             Color = ColorValue(_color.SelectedItem as string ?? "蓝")
         };

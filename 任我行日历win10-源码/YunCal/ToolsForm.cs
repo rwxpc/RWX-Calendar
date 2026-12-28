@@ -167,6 +167,12 @@ public sealed class ToolsForm : Form
 
 	private ListView _cdList;
 
+	private ToolTip _cdTip;
+
+	private ImageList _cdRowImg;
+
+	private string _cdTipText = "";
+
 	private TextBox _cdName;
 
 	private TextBox _cdNote;
@@ -1518,7 +1524,7 @@ public sealed class ToolsForm : Form
 		};
 		_aMasterVoice = new CheckBox
 		{
-			Text = "真人语音播报闹钟详情",
+			Text = "中文语音播报闹钟详情",
 			AutoSize = true,
 			Checked = S.AlarmVoice,
 			Margin = new Padding(6, 6, 8, 0)
@@ -1582,7 +1588,7 @@ public sealed class ToolsForm : Form
 		_aDetail = new TextBox
 		{
 			Width = 460,
-			PlaceholderText = "详情（响铃后用真人语音读出来），如：记得带工牌，8点半前到公司"
+			PlaceholderText = "详情（响铃后用中文语音读出来），如：记得带工牌，8点半前到公司"
 		};
 		Row("详情", _aDetail);
 		FlowLayoutPanel flowLayoutPanel3 = new FlowLayoutPanel
@@ -1637,7 +1643,7 @@ public sealed class ToolsForm : Form
 		pick.Visible = false;
 		_aVoice = new CheckBox
 		{
-			Text = "真人语音播报详情",
+			Text = "中文语音播报详情",
 			AutoSize = true,
 			Checked = true,
 			Margin = new Padding(10, 6, 3, 0)
@@ -2497,12 +2503,13 @@ public sealed class ToolsForm : Form
 		};
 		// 计时器状态行（「未开始 / 将在 15:40:34 结束 · 名称…」）：
 		// 固定 320 宽（初始列宽内）自动换行，按实际文字重算高度；名称再长也只在本列内换行，绝不挤压右侧设置区。
+		_cdTip = new ToolTip { ShowAlways = true, InitialDelay = 250, ReshowDelay = 100, AutoPopDelay = 8000 };
 		_tInfo = new Label
 		{
 			AutoSize = false,
 			ForeColor = Color.DimGray,
 			Location = new Point(14, 88),
-			Size = new Size(326, 20)
+			Size = new Size(246, 20)
 		};
 		Panel left = new Panel
 		{
@@ -2792,6 +2799,57 @@ public sealed class ToolsForm : Form
 		_cdList = MakeList(("名称", 130), ("目标日期", 170), ("剩余", 200), ("状态", 64), ("任务栏", 56), ("提醒", 50), ("备注", 120));
 		ColMem.Attach(_cdList, "countdown", S);
 		_cdList.Font = new Font(UiFont.Name, 10f);
+		// 长名称/备注自动换行 + 鼠标悬停预览完整内容（红框区域）
+		_cdList.OwnerDraw = true;
+		_cdList.DrawColumnHeader += (object? _, DrawListViewColumnHeaderEventArgs e) => { e.DrawDefault = true; };
+		_cdList.DrawItem += (object? _, DrawListViewItemEventArgs e) =>
+		{
+			Color bg = e.Item.Selected ? SystemColors.Highlight : (e.Item.BackColor.IsEmpty ? _cdList.BackColor : e.Item.BackColor);
+			using SolidBrush br = new SolidBrush(bg);
+			e.Graphics.FillRectangle(br, e.Bounds);
+		};
+		_cdList.DrawSubItem += (object? _, DrawListViewSubItemEventArgs e) =>
+		{
+			Color fg = e.Item.Selected ? SystemColors.HighlightText : (e.Item.ForeColor.IsEmpty ? _cdList.ForeColor : e.Item.ForeColor);
+			Font f = e.SubItem.Font ?? e.Item.Font ?? _cdList.Font;
+			// 显式逐行绘制：GDI+ 的 WordBreak 对无空格长数字串会显示省略号，手动断行后才能完整换行
+			int cw = Math.Max(24, e.Bounds.Width - 8);
+			string wrapped = TextWrap.Break(e.SubItem.Text ?? "", f, cw);
+			string[] lines = wrapped.Split('\n');
+			int lineH = TextWrap.LineHeight(f);
+			int totalH = lines.Length * lineH;
+			int y = e.Bounds.Top + Math.Max(0, (e.Bounds.Height - totalH) / 2);
+			System.Drawing.Region oldClip = e.Graphics.Clip;
+			e.Graphics.SetClip(e.Bounds);
+			try
+			{
+				for (int i = 0; i < lines.Length; i++)
+				{
+					Rectangle r = new Rectangle(e.Bounds.X + 3, y + i * lineH, cw, lineH);
+					TextRenderer.DrawText(e.Graphics, lines[i], f, r, fg, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+				}
+			}
+			finally { e.Graphics.Clip = oldClip; }
+		};
+		_cdList.MouseMove += (object? _, MouseEventArgs e) =>
+		{
+			ListViewHitTestInfo hit = _cdList.HitTest(e.Location);
+			string txt = (hit.Item != null && hit.SubItem != null) ? (hit.SubItem.Text ?? "") : "";
+			if (txt != _cdTipText)
+			{
+				_cdTipText = txt;
+				_cdTip.SetToolTip(_cdList, txt);
+			}
+		};
+		_cdList.MouseLeave += (object? _, EventArgs _) =>
+		{
+			if (_cdTipText.Length > 0)
+			{
+				_cdTipText = "";
+				_cdTip.SetToolTip(_cdList, "");
+			}
+		};
+		_cdList.ColumnWidthChanged += (object? _, ColumnWidthChangedEventArgs _) => FitCountdownRows();
 		// 中段列表：不依赖 AutoSize，由 FitList 按剩余高度精确设定（避免祖先缩小后列表被压扁/裁切）
 		listBox.AutoSize = false;
 		TableLayoutPanel edit = new TableLayoutPanel
@@ -3050,15 +3108,17 @@ public sealed class ToolsForm : Form
 			tip.Location = new Point(0, y);
 			tip.Size = new Size(rw, tipH);
 			y += tipH + 6;
-			right.Size = new Size(rw, y);
-			left.Height = Math.Max(120, y);
-			int timerH = 22 + Math.Max(y, 120) + 12;
-			if (timerBox.Height != timerH) timerBox.Height = timerH;
-			// 左栏：大字 + 状态行（状态行固定 326 宽自动换行）
+			// 左栏：大字 + 状态行（状态行固定 326 宽自动换行，高度计入计时器区避免长名称溢出）
 			_tBig.Location = new Point(4, 4);
-			int infoH = Math.Max(18, TextRenderer.MeasureText(_tInfo.Text, _tInfo.Font, new Size(326, 0), TextFormatFlags.WordBreak).Height);
+			int infoW = Math.Max(120, leftW - 14);
+			int infoH = Math.Max(18, TextWrap.LineCount(_tInfo.Text ?? "") * TextWrap.LineHeight(_tInfo.Font) + 2);
 			_tInfo.Location = new Point(6, _tBig.Bottom + 8);
-			_tInfo.Size = new Size(326, infoH);
+			_tInfo.Size = new Size(infoW, infoH);
+			right.Size = new Size(rw, y);
+			int needLeft = Math.Max(120, Math.Max(y, _tInfo.Bottom + 8));
+			left.Height = needLeft;
+			int timerH = 22 + needLeft + 12;
+			if (timerBox.Height != timerH) timerBox.Height = timerH;
 			// —— 编辑区（bottom 内 Dock=Fill）：每行按 en 流式换行（长提示自动换行到下一行，不被裁） ——
 			int en = Math.Max(160, availW - 64 - 16);
 			FlowWrap(r1, en);
@@ -3620,6 +3680,47 @@ public sealed class ToolsForm : Form
 		}
 		_cdList.EndUpdate();
 		Fill(_cdList);
+		FitCountdownRows();
+	}
+
+	/// <summary>按列宽实测换行行数，用透明行图标撑高列表行，使长名称/备注完整换行显示。</summary>
+	private void FitCountdownRows()
+	{
+		if (_cdList == null || _cdList.IsDisposed)
+		{
+			return;
+		}
+		Font f = _cdList.Font;
+		int lineH = TextWrap.LineHeight(f);
+		int maxH = lineH + 4;
+		int capH = lineH * 6 + 4; // 最多 6 行，避免超长文本把列表撑爆；完整内容由悬停预览提供
+		foreach (ListViewItem it in _cdList.Items)
+		{
+			foreach (ColumnHeader col in _cdList.Columns)
+			{
+				int idx = col.Index;
+				if (idx >= it.SubItems.Count) continue;
+				string txt = it.SubItems[idx].Text ?? "";
+				if (txt.Length == 0) continue;
+				int w = Math.Max(24, col.Width - 8);
+				int h = TextWrap.LineCount(TextWrap.Break(txt, f, w)) * lineH + 4;
+				if (h > maxH) maxH = h;
+			}
+		}
+		if (maxH > capH) maxH = capH;
+		if (_cdRowImg != null && _cdRowImg.ImageSize.Height == maxH)
+		{
+			return;
+		}
+		_cdRowImg?.Dispose();
+		_cdRowImg = new ImageList { ImageSize = new Size(2, maxH) };
+		Bitmap bmp = new Bitmap(2, maxH, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+		using (Graphics bg = Graphics.FromImage(bmp)) bg.Clear(Color.Transparent);
+		_cdRowImg.Images.Add(bmp);
+		IntPtr imgHandle = _cdRowImg.Handle; // 先创建图像列表句柄，再释放临时位图
+		bmp.Dispose();
+		_cdList.SmallImageList = _cdRowImg;
+		_cdList.Invalidate();
 	}
 
 	private void UpdateCountdown()
@@ -3651,19 +3752,27 @@ public sealed class ToolsForm : Form
 		{
 			text = (TimerService.Stopped ? "已停止（点“复位”回到设定时长）" : "未开始");
 		}
-		tInfo.Text = text;
-		// 固定列宽内自动换行：按实际文字重新测量高度（宽度不变，仍为 330），不挤压右侧设置区
+		// 按状态行实际宽度手动断行：支持无空格长数字串，不越出左栏；悬停仍预览完整原文
 		try
 		{
-			int needH = TextRenderer.MeasureText(text, tInfo.Font, new Size(330, 0), TextFormatFlags.WordBreak).Height;
-			if (needH < 16) needH = 16;
-			if (tInfo.Height != needH)
-			{
-				tInfo.Height = needH;
-			}
+			string wrapped = TextWrap.Break(text, tInfo.Font, Math.Max(120, tInfo.Width - 4));
+			tInfo.Text = wrapped;
+			int needH = TextWrap.LineCount(wrapped) * TextWrap.LineHeight(tInfo.Font) + 2;
+			if (needH < 18) needH = 18;
+			if (tInfo.Height != needH) tInfo.Height = needH;
 		}
 		catch
 		{
+			tInfo.Text = text;
+		}
+		if (_cdTip != null && _cdTip.GetToolTip(tInfo) != text)
+		{
+			_cdTip.SetToolTip(tInfo, text);
+		}
+		if (_cdTip != null && _tLabel != null)
+		{
+			string labelText = _tLabel.Text ?? "";
+			if (_cdTip.GetToolTip(_tLabel) != labelText) _cdTip.SetToolTip(_tLabel, labelText);
 		}
 		Button tPause = _tPause;
 		Button tStop = _tStop;

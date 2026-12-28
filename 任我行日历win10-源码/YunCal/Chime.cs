@@ -142,6 +142,7 @@ public static class Chime
 		}
 	}
 
+	// 报时统一使用 Windows 中文语音（SAPI zh-CN），不再使用在线「真人语音」或内置录音
 	public static void PlayTime(AppSettings s, int hour, int minute, bool withWeather = false)
 	{
 		string wx = (withWeather ? WeatherVoice.Brief() : "");
@@ -150,64 +151,7 @@ public static class Chime
 			wx += AlertText();
 		}
 		string text0 = ((minute == 0) ? $"现在是北京时间{hour}点整" : $"现在是北京时间{hour}点{minute}分");
-		if (s.ChimeVoice == 0)
-		{
-			int bv = ((s.BroadcastVoice >= 0 && s.BroadcastVoice < WeatherVoice.EdgeVoices.Length) ? s.BroadcastVoice : 0);
-			string full = ((wx != "") ? (text0 + "，" + wx) : text0);
-			SynchronizationContext ui = SynchronizationContext.Current;
-			Interlocked.Increment(ref ChimePending);
-			Task.Run(() =>
-			{
-				WaitBroadcast(60);
-				byte[] wav = null;
-				try
-				{
-					byte[] array = EdgeTts.Synthesize(full, WeatherVoice.EdgeVoices[bv], "-6%", 12);
-					if (array != null)
-					{
-						wav = Audio.PadLead(Audio.Mp3ToWav(array, 22050), 300);
-					}
-					else
-					{
-						Program.Log(new Exception("报时真人语音（在线）失败，改用内置录音：" + EdgeTts.LastError));
-					}
-				}
-				catch (Exception e)
-				{
-					Program.Log(e);
-				}
-				if (ui != null)
-				{
-					ui.Post((object? _) =>
-					{
-						Go2();
-					}, null);
-				}
-				else
-				{
-					Go2();
-				}
-				void Go2()
-				{
-					try
-					{
-						if (wav != null)
-						{
-							PlayChimeWav(wav);
-						}
-						else
-						{
-							PlayClip(s, hour, minute, wx, text0);
-						}
-					}
-					finally
-					{
-						Interlocked.Decrement(ref ChimePending);
-					}
-				}
-			});
-			return;
-		}
+		string full = ((wx != "") ? (text0 + "，" + wx) : text0);
 		SynchronizationContext ctx = SynchronizationContext.Current;
 		Interlocked.Increment(ref ChimePending);
 		Task.Run(() =>
@@ -229,13 +173,19 @@ public static class Chime
 		{
 			try
 			{
+				// 0=中文语音；1=先「叮叮」提示音再中文语音；2=仅提示音
 				if (s.ChimeVoice == 2)
 				{
-					PlayClip(s, hour, minute, wx, text0);
+					PlayChimeWav(Audio.PadLead(BuildLoopBeepWav(), 150));
+				}
+				else if (s.ChimeVoice == 1)
+				{
+					PlayChimeWav(Audio.PadLead(BuildLoopBeepWav(), 150));
+					WeatherVoice.Speak(s, full, music: false);
 				}
 				else
 				{
-					Speak((wx != "") ? (text0 + "，" + wx) : text0, chime: true);
+					WeatherVoice.Speak(s, full, music: false);
 				}
 			}
 			catch (Exception e)
@@ -246,26 +196,6 @@ public static class Chime
 			{
 				Interlocked.Decrement(ref ChimePending);
 			}
-		}
-	}
-
-	private static void PlayClip(AppSettings s, int hour, int minute, string wx, string text0)
-	{
-		byte[] array = Audio.PadLead(ClipBytes(hour, minute), 300);
-		if (array != null)
-		{
-			if (wx != "")
-			{
-				WeatherVoice.Speak(s, wx, music: false, array);
-			}
-			else
-			{
-				PlayChimeWav(array);
-			}
-		}
-		else
-		{
-			Speak((wx != "") ? (text0 + "，" + wx) : text0, chime: true);
 		}
 	}
 
@@ -642,12 +572,15 @@ public static class Chime
 				try
 				{
 					val.SetOutputToDefaultAudioDevice();
-					InstalledVoice val2 = val.GetInstalledVoices().FirstOrDefault((InstalledVoice v) => v.Enabled && v.VoiceInfo.Culture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase));
+					InstalledVoice val2 = val.GetInstalledVoices()
+						.Where((InstalledVoice v) => v.Enabled && v.VoiceInfo.Culture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+						.OrderByDescending((InstalledVoice v) => v.VoiceInfo.Culture.Name.Equals("zh-CN", StringComparison.OrdinalIgnoreCase))
+						.FirstOrDefault();
 					if (val2 != null)
 					{
 						val.SelectVoice(val2.VoiceInfo.Name);
 					}
-					Prompt val3 = val.SpeakAsync(text);
+					Prompt val3 = val.SpeakAsync(WeatherVoice.ForSpeech(text));
 					while (!val3.IsCompleted && !ct.IsCancellationRequested)
 					{
 						if (ChimeBusy)
@@ -999,11 +932,16 @@ public static class Chime
 				{
 					_tts = new SpeechSynthesizer();
 					_tts.SetOutputToDefaultAudioDevice();
-					InstalledVoice val = _tts.GetInstalledVoices().FirstOrDefault((InstalledVoice v) => v.Enabled && v.VoiceInfo.Culture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase));
+					InstalledVoice val = _tts.GetInstalledVoices()
+						.Where((InstalledVoice v) => v.Enabled && v.VoiceInfo.Culture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+						.OrderByDescending((InstalledVoice v) => v.VoiceInfo.Culture.Name.Equals("zh-CN", StringComparison.OrdinalIgnoreCase))
+						.FirstOrDefault();
 					if (val != null)
 					{
 						_tts.SelectVoice(val.VoiceInfo.Name);
 					}
+					_tts.Rate = 0;
+					_tts.Volume = 100;
 					_tts.SpeakCompleted += (object? _, SpeakCompletedEventArgs e2) =>
 					{
 						if (Interlocked.Decrement(ref _sapiBusy) < 0)
@@ -1024,7 +962,7 @@ public static class Chime
 				}
 				_sapiGen++;
 				Interlocked.Increment(ref _sapiBusy);
-				Prompt chimePrompt = _tts.SpeakAsync(text);
+				Prompt chimePrompt = _tts.SpeakAsync(WeatherVoice.ForSpeech(text));
 				if (chime)
 				{
 					_chimePrompt = chimePrompt;

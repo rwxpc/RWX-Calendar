@@ -68,8 +68,9 @@ public static class Fmt
 				stringBuilder.Append(DatePart(text2, now));
 				continue;
 			}
-			if (text2 == "倒计时")
+			if (text2 == "倒计时" || text2 == "周数")
 			{
+				// 随设置实时变化，不走缓存（任务栏时钟「显示周数」勾选后立刻同步）
 				stringBuilder.Append(Field(text2, now));
 				continue;
 			}
@@ -80,6 +81,52 @@ public static class Fmt
 			stringBuilder.Append(value2);
 		}
 		return stringBuilder.ToString().Trim();
+	}
+
+	/// <summary>第一行已含“星期”字段时，去掉第二行重复的星期字段，避免任务栏时钟显示两遍星期。</summary>
+	public static string DedupeWeekday(string line1, string line2)
+	{
+		if (string.IsNullOrEmpty(line1) || string.IsNullOrEmpty(line2))
+		{
+			return line2;
+		}
+		if (!HasWeekday(line1))
+		{
+			return line2;
+		}
+		string s = Regex.Replace(line2, "\\{(?:星期|星期全)\\}", "");
+		// 花括号之外的 dddd 也是星期字段（zh-CN 下输出“星期一”）
+		StringBuilder sb = new StringBuilder();
+		int pos = 0;
+		foreach (Match item in Token.Matches(s))
+		{
+			if (item.Index > pos)
+			{
+				sb.Append(Regex.Replace(s.Substring(pos, item.Index - pos), "dddd", ""));
+			}
+			sb.Append(item.Value);
+			pos = item.Index + item.Length;
+		}
+		if (pos < s.Length)
+		{
+			sb.Append(Regex.Replace(s.Substring(pos), "dddd", ""));
+		}
+		s = sb.ToString();
+		while (s.Contains("  "))
+		{
+			s = s.Replace("  ", " ");
+		}
+		s = Regex.Replace(s, " ([，,、·\\-])", "$1");
+		return s.Trim();
+	}
+
+	private static bool HasWeekday(string line)
+	{
+		if (Regex.IsMatch(line, "\\{(?:星期|星期全)\\}"))
+		{
+			return true;
+		}
+		return Regex.Replace(line, "\\{[^{}]*\\}", "").Contains("dddd");
 	}
 
 	public static string To12(string part)
@@ -116,20 +163,12 @@ public static class Fmt
 		switch (name)
 		{
 		case "农历":
-			if (!flag)
-			{
-				return "";
-			}
-			return Lunar.Get(now).ToString();
 		case "农历日":
-			if (!flag)
-			{
-				return "";
-			}
-			return Lunar.Get(now).DayText;
+			// 时钟样式已统一移除农历日字段；旧配置里残留的占位符也不再输出
+			return "";
 		case "星期":
-			return Lunar.WeekNames[(int)now.DayOfWeek];
 		case "星期全":
+			// 时钟样式统一用「星期」全称（星期一～星期日），不再显示「周一」等缩写
 			return Lunar.WeekNamesLong[(int)now.DayOfWeek];
 		case "温度":
 			if (!Weather.Shown)
@@ -212,6 +251,11 @@ public static class Fmt
 			}
 			return "";
 		case "周数":
+			// 与任务栏时钟「显示周数」同步：未开启或关闭时不显示，开启时按同一算法显示「第N周」
+			if (Weather.Cfg == null || !Weather.Cfg.WeekInfoOn || !Weather.Cfg.WeekShowNum)
+			{
+				return "";
+			}
 			return "第" + Life.WeekNo(Weather.Cfg, now) + "周";
 		case "年第几天":
 			return "第" + now.DayOfYear + "天";

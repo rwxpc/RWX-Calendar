@@ -11,7 +11,8 @@ namespace YunCal;
 
 public static class ClockHook
 {
-	private const string MapName = "Local\\RWXCalendarWin10ClockFmt_v1";
+	// 与内嵌钩子 longrl32/longrl64.dll 内硬编码的共享内存名保持一致（Win7~Win11 通用接管通道）
+	private const string MapName = "Local\\YunCalClockFmt_v1";
 
 	private const int Slot = 128;
 
@@ -60,7 +61,7 @@ public static class ClockHook
 		}
 		try
 		{
-			_map = MemoryMappedFile.CreateOrOpen("Local\\RWXCalendarWin10ClockFmt_v1", 4096L, MemoryMappedFileAccess.ReadWrite);
+			_map = MemoryMappedFile.CreateOrOpen(MapName, 4096L, MemoryMappedFileAccess.ReadWrite);
 			_view = _map.CreateViewAccessor(0L, 4096L, MemoryMappedFileAccess.ReadWrite);
 			_view.Write(0L, 1497582667u);
 			_view.Write(4L, 1u);
@@ -87,6 +88,10 @@ public static class ClockHook
 
 	public static bool Publish(string time, string shortTime, string date)
 	{
+#if WIN7_EDITION
+		// Win7 版：完全不走钩子/共享内存通道，避免与龙日历等程序争抢 Local\YunCalClockFmt_v1
+		return false;
+#else
 		if (!Open())
 		{
 			return false;
@@ -107,10 +112,14 @@ public static class ClockHook
 		}
 		_view.Write(8L, GetTickCount64());
 		return result;
+#endif
 	}
 
 	public static bool Clear()
 	{
+#if WIN7_EDITION
+		return false;
+#else
 		if (_view == null || !Published)
 		{
 			return false;
@@ -131,6 +140,7 @@ public static class ClockHook
 		Published = false;
 		_sig = "";
 		return true;
+#endif
 	}
 
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -173,7 +183,7 @@ public static class ClockHook
 	{
 		try
 		{
-			using Stream stream = typeof(ClockHook).Assembly.GetManifestResourceStream("YunCal.longrl.dll");
+			using Stream stream = typeof(ClockHook).Assembly.GetManifestResourceStream(Environment.Is64BitProcess ? "YunCal.longrl64.dll" : "YunCal.longrl32.dll");
 			if (stream == null)
 			{
 				LastError = "缺少钩子组件";
@@ -227,6 +237,11 @@ public static class ClockHook
 
 	public static bool Ensure()
 	{
+#if WIN7_EDITION
+		// Win7 版：禁止向 explorer 注入任何 DLL（Win7 经典任务栏注入 longrl4.dll 会导致系统死锁）
+		LastError = "";
+		return false;
+#else
 		nint num = FindWindow("Shell_TrayWnd", null);
 		if (num == IntPtr.Zero)
 		{
@@ -246,9 +261,14 @@ public static class ClockHook
 			return false;
 		}
 		_lastTry = DateTime.Now;
-		if (!Environment.Is64BitOperatingSystem || RuntimeInformation.OSArchitecture != Architecture.X64)
+		if (Environment.Is64BitOperatingSystem != Environment.Is64BitProcess)
 		{
-			LastError = "只支持 64 位 x64 系统";
+			LastError = "请不要以 32 位兼容模式运行任我行日历";
+			return false;
+		}
+		if (RuntimeInformation.OSArchitecture != Architecture.X64 && RuntimeInformation.OSArchitecture != Architecture.X86)
+		{
+			LastError = "只支持 x86 / x64 系统";
 			return false;
 		}
 		CleanupOld();
@@ -312,6 +332,7 @@ public static class ClockHook
 		LastError = "";
 		Paths.Log("ClockHook: loaded into explorer " + pid);
 		return true;
+#endif
 	}
 
 	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -404,6 +425,10 @@ public static class ClockHook
 
 	public static void Unload()
 	{
+#if WIN7_EDITION
+		// Win7 版从不注入钩子，退出时也不得远程卸载其他程序（如龙日历）的钩子
+		return;
+#else
 		try
 		{
 			Clear();
@@ -433,6 +458,7 @@ public static class ClockHook
 		}
 		_view = null;
 		_map = null;
+#endif
 	}
 
 	private static void CleanupOld()

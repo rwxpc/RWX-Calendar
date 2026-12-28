@@ -62,6 +62,26 @@ public sealed class SettingsForm : Form
 
 	private readonly TextBox _line2 = new TextBox();
 
+	// 周数和年进度：控件在「任务栏时钟」页构建，加载/保存回调在 BuildFeatures4，故作为字段共享
+	private readonly CheckBox _wk = new CheckBox { Text = "显示周数、今年第几天、今年已过百分之几", AutoSize = true, Margin = new Padding(3, 5, 3, 3) };
+
+	private readonly ComboBox _wkM = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240 };
+
+	private readonly DateTimePicker _wkStart = new DateTimePicker
+	{
+		Format = DateTimePickerFormat.Custom,
+		CustomFormat = "yyyy-MM-dd",
+		Width = 130,
+		Value = DateTime.Today,
+		Enabled = false
+	};
+
+	private readonly CheckBox _wkN = new CheckBox { Text = "周数", AutoSize = true, Margin = new Padding(3, 5, 3, 3) };
+
+	private readonly CheckBox _wkD = new CheckBox { Text = "第几天", AutoSize = true, Margin = new Padding(3, 5, 3, 3) };
+
+	private readonly CheckBox _wkP = new CheckBox { Text = "年进度", AutoSize = true, Margin = new Padding(3, 5, 3, 3) };
+
 	private readonly TextBox _city = new TextBox();
 
 	private readonly ComboBox _font = new ComboBox
@@ -415,7 +435,7 @@ public sealed class SettingsForm : Form
 
 	private readonly CheckBox _alarmVoice = new CheckBox
 	{
-		Text = "响铃后用真人语音播报闹钟详情",
+		Text = "响铃后用中文语音播报闹钟详情",
 		AutoSize = true,
 		Margin = new Padding(3, 5, 3, 3)
 	};
@@ -1976,30 +1996,6 @@ public sealed class SettingsForm : Form
 			L("毫秒")
 		}));
 		Row("显示", Flow(new Control[3] { hvE, hvA, hvW }));
-		Section("周数和年进度");
-		CheckBox wk = Chk("显示周数、今年第几天、今年已过百分之几");
-		ComboBox wkM = Combo(new string[3] { "ISO 周数（周一起始，跨年周算到多数天所在的年）", "周日起始（1 月 1 日所在的周为第 1 周）", "自定义开始日期（该日为第 1 周的第 1 天）" });
-		DateTimePicker wkStart = new DateTimePicker
-		{
-			Format = DateTimePickerFormat.Custom,
-			CustomFormat = "yyyy-MM-dd",
-			Width = 130,
-			Value = DateTime.Today,
-			Enabled = false
-		};
-		CheckBox wkN = Chk("周数");
-		CheckBox wkD = Chk("第几天");
-		CheckBox wkP = Chk("年进度");
-		wkM.SelectedIndexChanged += (object? _, EventArgs _) =>
-		{
-			// 只有选「自定义开始日期」时日期选择器才可用，避免误改
-			wkStart.Enabled = wkM.SelectedIndex == 2;
-		};
-		Full(wk);
-		Row("周数算法", wkM);
-		Row("开始日期", wkStart);
-		Row("显示", Flow(new Control[3] { wkN, wkD, wkP }));
-		Full(Tip("「自定义开始日期」：以所选日期为第 1 周的第 1 天，每 7 天一周（跨年连续编号），只影响周数显示，不影响其他功能。显示在面板顶部日期右边、任务栏悬停卡片里；任务栏格式里可用 {周数} {年第几天} {年进度}。"));
 		Section("快捷键唤出主窗口");
 		CheckBox hk = Chk("启动时快捷键被其他程序占用，弹出提示");
 		Full(Tip("唤出/隐藏日历面板的快捷键在 常规 → 快捷键 第一项“打开/关闭日历面板”，可自定义；保存设置时也会提示冲突。"));
@@ -2108,16 +2104,16 @@ public sealed class SettingsForm : Form
 			hvE.Checked = S.HoverEvents;
 			hvA.Checked = S.HoverAlmanac;
 			hvW.Checked = S.HoverWeather;
-			wk.Checked = S.WeekInfoOn;
-			wkM.SelectedIndex = Math.Clamp(S.WeekNumMode, 0, 2);
-			wkStart.Enabled = wkM.SelectedIndex == 2;
+			_wk.Checked = S.WeekInfoOn;
+			_wkM.SelectedIndex = Math.Clamp(S.WeekNumMode, 0, 2);
+			_wkStart.Enabled = _wkM.SelectedIndex == 2;
 			if (DateTime.TryParseExact((S.WeekNumStart ?? "").Trim(), "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out DateTime wkStartDt))
 			{
-				try { wkStart.Value = wkStartDt; } catch { }
+				try { _wkStart.Value = wkStartDt; } catch { }
 			}
-			wkN.Checked = S.WeekShowNum;
-			wkD.Checked = S.ShowDayOfYear;
-			wkP.Checked = S.ShowYearPct;
+			_wkN.Checked = S.WeekShowNum;
+			_wkD.Checked = S.ShowDayOfYear;
+			_wkP.Checked = S.ShowYearPct;
 			hk.Checked = S.HotkeyConflictTip;
 			pw.Checked = S.PowerOn;
 			pwA.SelectedIndex = Math.Clamp(S.PowerAction, 0, 2);
@@ -2178,15 +2174,15 @@ public sealed class SettingsForm : Form
 			S.HoverEvents = hvE.Checked;
 			S.HoverAlmanac = hvA.Checked;
 			S.HoverWeather = hvW.Checked;
-			S.WeekInfoOn = wk.Checked;
-			S.WeekNumMode = wkM.SelectedIndex;
-			if (wkM.SelectedIndex == 2)
+			S.WeekInfoOn = _wk.Checked;
+			S.WeekNumMode = _wkM.SelectedIndex;
+			if (_wkM.SelectedIndex == 2)
 			{
-				S.WeekNumStart = wkStart.Value.ToString("yyyy-MM-dd");
+				S.WeekNumStart = _wkStart.Value.ToString("yyyy-MM-dd");
 			}
-			S.WeekShowNum = wkN.Checked;
-			S.ShowDayOfYear = wkD.Checked;
-			S.ShowYearPct = wkP.Checked;
+			S.WeekShowNum = _wkN.Checked;
+			S.ShowDayOfYear = _wkD.Checked;
+			S.ShowYearPct = _wkP.Checked;
 			S.HotkeyConflictTip = hk.Checked;
 			S.PowerOn = pw.Checked;
 			S.PowerAction = pwA.SelectedIndex;
@@ -2790,7 +2786,7 @@ public sealed class SettingsForm : Form
 			ForeColor = Color.DimGray,
 			MaximumSize = new Size(600, 0),
 			Margin = new Padding(3, 0, 3, 6),
-			Text = "系统时钟：直接让 Windows 自带的右下角时钟显示自定义内容（第一行、第二行），Win7 ~ Win11 原生任务栏都可用；系统的短日期/时间格式会一起改变，退出任我行日历时自动还原。\n独立时钟：任我行日历自己画时钟，可自定义字体、颜色和天气图标。"
+			Text = "系统时钟：直接让 Windows 自带的右下角时钟显示自定义内容（第一行、第二行），Win7 ~ Win11 原生任务栏都可用；系统的短日期/时间格式会一起改变，退出任我行日历时自动还原。\n独立时钟：任我行日历自己画时钟，可自定义字体、颜色和天气图标。\n时钟样式中的星期均为全称（星期一～星期日）；第二行的 {周数} 与本页「周数和年进度」里的「周数」同步，关闭时不显示。"
 		};
 		Full(c);
 		FlowLayoutPanel flowLayoutPanel2 = new FlowLayoutPanel
@@ -2805,7 +2801,20 @@ public sealed class SettingsForm : Form
 		{
 			presetFont.Dispose();
 		};
-		(string, string)[] presets = SysClock.Presets;
+		// 时钟样式：星期一律用全称（星期一～星期日），第二行末尾统一加入与本页「周数和年进度」同步的 {周数}；不再包含农历日字段
+		// 时钟样式：两行都含星期字段时，仅保留第一行的星期（{星期}/{星期全}/dddd）
+		(string, string)[] presets = new (string, string)[9]
+		{
+			("HH:mm {星期}", "yyyy-M-d {周数}"),
+			("HH:mm {星期}", "M月d日 {周数}"),
+			("tt h:mm:ss", "yyyy/M/d {星期} {周数}"),
+			("HH:mm:ss dddd {节日}", "yyyy年M月d日 {周数}"),
+			("HH:mm:ss", "M月d日 {星期} {周数}"),
+			("HH:mm:ss", "yyyy-M-d {周数}"),
+			("tt h:mm:ss", "M月d日 {星期} {周数}"),
+			("HH:mm:ss {星期} {节日}", "yyyy-M-d {周数}"),
+			("M月d日HH:mm:ss", "{星期} {天气}{图标}{温度} {周数}")
+		};
 		for (int num = 0; num < presets.Length; num++)
 		{
 			(string, string) tuple = presets[num];
@@ -3002,7 +3011,7 @@ public sealed class SettingsForm : Form
 			AutoSize = true,
 			ForeColor = Color.DimGray,
 			MaximumSize = new Size(460, 0),
-			Text = "日期时间用 yyyy MM dd HH mm ss；字段用花括号：{农历} {农历日} {星期} {星期全} {温度} {天气} {城市} {空气} {AQI} {紫外线} {预警} {节日} {干支} {生肖} {周数} {年第几天} {年进度} {更新}（天气刷新时间） {倒计时}（计时器或勾选了“任务栏显示”的倒计时） {图标}（天气图标 ☀）"
+			Text = "日期时间用 yyyy MM dd HH mm ss；字段用花括号：{星期} {星期全} {温度} {天气} {城市} {空气} {AQI} {紫外线} {预警} {节日} {干支} {生肖} {周数} {年第几天} {年进度} {更新}（天气刷新时间） {倒计时}（计时器或勾选了“任务栏显示”的倒计时） {图标}（天气图标 ☀）。第一行和第二行都含星期时仅保留第一行。"
 		});
 		ComboBox.ObjectCollection items = _font.Items;
 		object[] names = FontCache.Names;
@@ -3097,6 +3106,32 @@ public sealed class SettingsForm : Form
 			AutoSize = true,
 			ForeColor = Color.DimGray,
 			Text = "第二行字号填 0 表示与第一行相同；“默认”恢复为上面的文字颜色。"
+		});
+		_wkM.Items.AddRange(new string[3] { "ISO 周数（周一起始，跨年周算到多数天所在的年）", "周日起始（1 月 1 日所在的周为第 1 周）", "自定义开始日期（该日为第 1 周的第 1 天）" });
+		_wkM.SelectedIndex = 0;
+		Section("周数和年进度");
+		_wkM.SelectedIndexChanged += (object? _, EventArgs _) =>
+		{
+			// 只有选「自定义开始日期」时日期选择器才可用，避免误改
+			_wkStart.Enabled = _wkM.SelectedIndex == 2;
+		};
+		Full(_wk);
+		Row("周数算法", _wkM);
+		Row("开始日期", _wkStart);
+		FlowLayoutPanel wkRow = new FlowLayoutPanel
+		{
+			AutoSize = true,
+			WrapContents = false,
+			Margin = new Padding(0)
+		};
+		wkRow.Controls.AddRange(new Control[3] { _wkN, _wkD, _wkP });
+		Row("显示", wkRow);
+		Full(new Label
+		{
+			AutoSize = true,
+			ForeColor = Color.DimGray,
+			MaximumSize = new Size(460, 0),
+			Text = "「自定义开始日期」：以所选日期为第 1 周的第 1 天，每 7 天一周（跨年连续编号），只影响周数显示，不影响其他功能。显示在面板顶部日期右边、任务栏悬停卡片里；任务栏格式里可用 {周数} {年第几天} {年进度}。"
 		});
 		Page("日历面板");
 		Section("外观");
@@ -3614,7 +3649,7 @@ public sealed class SettingsForm : Form
 			AutoSize = true,
 			WrapContents = false
 		};
-		_voice.Items.AddRange(new object[3] { "真人语音（在线，同播报声音）", "内置录音（无需联网）", "系统语音（Windows）" });
+		_voice.Items.AddRange(new object[3] { "中文语音（Windows，推荐）", "仅提示音（不播报）", "中文语音 + 提示音" });
 		_voice.Width = 210;
 		Button button8 = new Button
 		{
@@ -3820,7 +3855,7 @@ public sealed class SettingsForm : Form
 			AutoSize = true,
 			ForeColor = Color.DimGray,
 			MaximumSize = new Size(460, 0),
-			Text = "真人语音需要联网（微软神经网络语音）；断网或失败时自动改用离线女声。"
+			Text = "所有播报统一使用 Windows 内置中文语音，清晰可懂、无需联网。"
 		});
 		Section("日程提醒");
 		FlowLayoutPanel flowLayoutPanel27 = new FlowLayoutPanel
@@ -3904,7 +3939,7 @@ public sealed class SettingsForm : Form
 			AutoSize = true,
 			ForeColor = Color.DimGray,
 			MaximumSize = new Size(460, 0),
-			Text = "一轮 = 铃声 + 真人语音读出闹钟时间、名称和详情（用上面选的“播报声音”）。闹钟、日程提醒和整点报时同时到点时，先报时，报完再响闹钟和提醒。"
+			Text = "一轮 = 铃声 + 中文语音读出闹钟时间、名称和详情（用上面选的“播报声音”）。闹钟、日程提醒和整点报时同时到点时，先报时，报完再响闹钟和提醒。"
 		});
 		tryEv.Click += (object? _, EventArgs _) =>
 		{
@@ -4793,7 +4828,8 @@ public sealed class SettingsForm : Form
 			S.Mode = _mode.SelectedIndex;
 			S.Position = _pos.SelectedIndex;
 			S.Line1 = _line1.Text;
-			S.Line2 = _line2.Text;
+			S.Line2 = Fmt.DedupeWeekday(S.Line1, _line2.Text);
+			_line2.Text = S.Line2;
 			S.FontName = (string.IsNullOrWhiteSpace(_font.Text) ? UiFont.Name : _font.Text.Trim());
 			S.FontSize = (float)_size.Value;
 			S.TextColorMode = _color.SelectedIndex;

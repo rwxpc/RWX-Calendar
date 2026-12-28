@@ -123,17 +123,18 @@ public static class SysClock
 
 	private static string _lastApplied = "";
 
+	// 两行都含星期字段时仅保留第一行，避免重复显示
 	public static readonly (string, string)[] Presets = new (string, string)[9]
 	{
 		("HH:mm {星期}", "yyyy-M-d"),
-		("HH:mm {星期}", "M月d日 {农历日}"),
+		("HH:mm {星期}", "M月d日"),
 		("tt h:mm:ss", "yyyy/M/d {星期}"),
-		("HH:mm:ss dddd {节日}", "yyyy年M月d日 {农历}"),
+		("HH:mm:ss dddd {节日}", "yyyy年M月d日"),
 		("HH:mm:ss", "M月d日 {星期}"),
 		("HH:mm:ss", "yyyy-M-d"),
 		("tt h:mm:ss", "M月d日 {星期}"),
-		("HH:mm:ss {星期} {节日}", "yyyy-M-d {农历日}"),
-		("M月d日HH:mm:ss", "{农历日}{星期} {天气}{图标}{温度}")
+		("HH:mm:ss {星期} {节日}", "yyyy-M-d"),
+		("M月d日HH:mm:ss", "{星期} {天气}{图标}{温度}")
 	};
 
 	private static readonly string TimeLetters = "hHmst";
@@ -272,29 +273,6 @@ public static class SysClock
 	}
 
 	public static bool NotShown { get; private set; }
-
-	/// <summary>
-	/// 经典任务栏（Win7）用：把格式中的 {图标} 占位替换为天气图标字符（已带引号包裹，直接作为文字显示），
-	/// 不开启独立图标叠加窗口。天气未显示或未开「显示天气图标」则替换为空。
-	/// </summary>
-	private static string EmbedIconInFormat(string fmt, DateTime now)
-	{
-		if (string.IsNullOrEmpty(fmt) || !fmt.Contains("{图标}"))
-		{
-			return fmt;
-		}
-		string ico = "";
-		if (Weather.Shown && Weather.Cfg != null && Weather.Cfg.ShowWeatherIcon)
-		{
-			ico = Emoji(Weather.Code);
-		}
-		if (ico.Length == 0)
-		{
-			return fmt.Replace("{图标}", "");
-		}
-		// 用引号包起来，避免 Emoji 被系统当作格式字符解析
-		return fmt.Replace("{图标}", "'" + ico + "'");
-	}
 
 	public static string Emoji(int code)
 	{
@@ -544,6 +522,19 @@ public static class SysClock
 
 	public static void Apply(AppSettings S, DateTime now)
 	{
+#if WIN7_EDITION
+		// Win7 专用版：只做覆盖窗接管，不注入 explorer、不写系统区域格式、不广播、不改 ShowSecondsInSystemClock
+		// _colorIcon=false 使 IconSlot=false，天气图标由覆盖窗自绘，不再叠加独立图标窗（避免「只剩云」）
+		Active = true;
+		_colorIcon = false;
+		if (!_cleaned)
+		{
+			_cleaned = true;
+			CleanupLegacy(S);
+		}
+		_lastApplied = "";
+		return;
+#else
 		Active = true;
 		_colorIcon = (S.SysColorIcon && (!Win11Native() || TrayLocator.Precise)) || Native.IsWin7OrOlder;
 		if (!_cleaned)
@@ -586,55 +577,15 @@ public static class SysClock
 		{
 			text2 = "' '";
 		}
-		// Win7 经典任务栏（有可见的 TrayClockWClass）不依赖 longrl4.dll 注入即可完整替换：
-		// 直接用系统格式改写（ApplySystemFormats）完成，跳过 Ensure/注入，避免 Win7 上钩子失败、
-		// 关机时 explorer 内 DLL 析构崩溃等问题；Win10/Win11 仍保留钩子（自定义格式/彩色图标/点击响应）。
-		bool legacyTray = IsLegacyTray();
-		bool flag2;
-		if (legacyTray)
+		// Win7~Win11 统一走 longrl32/longrl64.dll 钩子 + 共享内存真正接管系统时钟：
+		// 钩子同时拦截 GetTimeFormatW/Ex 与 GetDateFormatW/Ex，系统时钟自身渲染自定义内容，
+		// 不改写 HKCU\Control Panel\International 的区域格式，也不叠覆盖窗。
+		bool flag2 = ClockHook.Ensure();
+		if (!flag2)
 		{
-			flag2 = false;
+			HookHelp.Report(S, ClockHook.LastError);
 		}
-		else
-		{
-			flag2 = ClockHook.Ensure();
-			if (!flag2)
-			{
-				HookHelp.Report(S, ClockHook.LastError);
-			}
-			ClockHook.Publish(text, text3, text2);
-		}
-		// 系统时钟格式改写：不再只限 Win11。Win7 经典任务栏的时钟控件（TrayClockWClass）同样调用
-		// GetTimeFormatW/GetDateFormatW；longrl4.dll 的 API 钩子在 Win7 上失效时（经典任务栏/受限会话/
-		// 安全软件拦截注入），改由 Windows 自己的「日期/时间格式」机制接管：写 HKCU\Control Panel\International
-		// 的 sShortTime / sTimeFormat / sShortDate 并广播 WM_SETTINGCHANGE。文字由系统自己格式化，
-		// 不依赖任何注入，因此 Win7～Win11 都能稳定显示自定义样式。
-		// 经典任务栏（Win7）：天气图标不另开叠加窗口（否则会出现「文字是系统格式的、旁边却单独飘一朵云」），
-		// 而是把图标字符直接嵌入系统格式文本（{图标} → ☁ 等 Emoji），由系统时钟一起绘制。
-		if (legacyTray)
-		{
-			text = EmbedIconInFormat(text, now);
-			text3 = EmbedIconInFormat(text3, now);
-			text2 = EmbedIconInFormat(text2, now);
-		}
-		ApplySystemFormats(S, text, text2);
-		// Win7 经典任务栏：系统格式只能给「两行普通文字」，无法完整还原自定义时钟样式（字体/颜色/时段文字等），
-		// 因此经典任务栏不写系统格式（避免把 Win7 自己的时钟文字改坏、退出又依赖还原），
-		// 由 TaskbarClock 的覆盖窗（YunCalClock，与龙日历 3.2 方案一致）在系统时钟上方自绘完整样式。
-		// 仅当覆盖窗不可用时才退回系统格式（下面的逻辑照常执行）。
-		if (legacyTray && CanCoverLegacy())
-		{
-			// 若旧版本曾在 Win7 上写过系统格式残留，这里顺手还原一次（不恢复则系统时钟文字会一直是被改过的样子）
-			Dictionary<string, string> bk = S.SysBackup;
-			bool hasBk = (bk != null && bk.Count > 0) || HasFileBackup;
-			if (hasBk)
-			{
-				RestoreFormats(S);
-				Broadcast("intl", exiting: false, trayOnly: true);
-			}
-			_lastApplied = "";
-			return;
-		}
+		ClockHook.Publish(text, text3, text2);
 		int num = RenderedWidth(text, text2, now, flag);
 		string text4 = text + "|" + text3 + "|" + text2 + "|" + flag + "|" + flag2 + "|" + num;
 		if (text4 == _lastApplied)
@@ -684,56 +635,8 @@ public static class SysClock
 		{
 			Paths.Log("SysClock.Apply " + ex.Message);
 		}
+#endif
 	}
-
-	/// <summary>
-	/// 把自定义的两行格式写进系统区域格式（HKCU\Control Panel\International），系统时钟即按「时间 + 换行 + 日期」显示。
-	/// Win11 新任务栏（XAML）与 Win7 经典任务栏（TrayClockWClass）都走这里；钩子注入失效时由它兜底。
-	/// 第一次写入前把原值记进 S.SysBackup（并落盘为 sysclock_backup.json），恢复/退出时由 RestoreFormats 还原。
-	/// 格式里「引号外的 / 冒号」等分隔符沿用系统原格式，避免把 Win7 的「H:mm:ss」变成带 AM/PM 的样式。
-	/// </summary>
-	private static void ApplySystemFormats(AppSettings S, string timeFormat, string dateFormat)
-	{
-		try
-		{
-			string t = (timeFormat ?? "").Trim();
-			string d = (dateFormat ?? "").Trim();
-			if (t == "") t = "HH:mm";
-			if (d == "") d = "M'月'd'日'";
-			using RegistryKey reg = Registry.CurrentUser.OpenSubKey("Control Panel\\International", writable: true);
-			if (reg == null) return;
-			if (S.SysBackup == null) S.SysBackup = new Dictionary<string, string>();
-			bool changed = false;
-			// 备份原值（只在第一次写时记录，之后保持原始值）
-			foreach (string key in new[] { "sShortTime", "sTimeFormat", "sShortDate" })
-			{
-				if (!S.SysBackup.ContainsKey(key))
-				{
-					string cur = (reg.GetValue(key) as string) ?? "";
-					if (!LooksOurs(cur)) S.SysBackup[key] = cur == "" ? "missing" : cur;
-				}
-			}
-			// 写入（sShortTime 与 sTimeFormat 同为时间格式；sShortDate 为日期格式）
-			if ((reg.GetValue("sShortTime") as string) != t) { reg.SetValue("sShortTime", t, RegistryValueKind.String); changed = true; }
-			if ((reg.GetValue("sTimeFormat") as string) != t) { reg.SetValue("sTimeFormat", t, RegistryValueKind.String); changed = true; }
-			if ((reg.GetValue("sShortDate") as string) != d) { reg.SetValue("sShortDate", d, RegistryValueKind.String); changed = true; }
-			S.Save();
-			SaveFileBackup(S.SysBackup);
-			if (changed)
-			{
-				// 同时通知 TraySettings（Explorer 时钟控件在部分系统上只认这个广播）
-				Broadcast("TraySettings", exiting: false, trayOnly: true);
-				Broadcast("intl", exiting: false, trayOnly: true);
-			}
-		}
-		catch (Exception ex)
-		{
-			Paths.Log("SysClock.ApplySystemFormats " + ex.Message);
-		}
-	}
-
-	/// <summary>（兼容旧调用）Win11 专用入口，现统一走 ApplySystemFormats。</summary>
-	private static void ApplyWin11Formats(AppSettings S, string timeFormat, string dateFormat) => ApplySystemFormats(S, timeFormat, dateFormat);
 
 	public static void CleanupLegacy(AppSettings S)
 	{
@@ -1475,49 +1378,6 @@ public static class SysClock
 		}
 	}
 
-	/// <summary>
-	/// Win7/Vista 经典任务栏（explorer 原生 TrayClockWClass 可见）：不依赖 longrl4.dll 注入，
-	/// 由 TaskbarClock 的覆盖窗在其上方自绘完整样式；Win10 1809+ / Win11 的 XAML 任务栏没有可见的 TrayClockWClass。
-	/// </summary>
-	public static bool IsLegacyTray()
-	{
-		try
-		{
-			nint tray = Native.FindWindow("Shell_TrayWnd", null);
-			if (tray == IntPtr.Zero)
-			{
-				return false;
-			}
-			nint notify = Native.FindWindowEx(tray, IntPtr.Zero, "TrayNotifyWnd", null);
-			nint clock = notify == IntPtr.Zero ? IntPtr.Zero : Native.FindWindowEx(notify, IntPtr.Zero, "TrayClockWClass", null);
-			return clock != IntPtr.Zero && Native.IsWindowVisible(clock);
-		}
-		catch
-		{
-			return false;
-		}
-	}
-
-	/// <summary>
-	/// 经典任务栏（Win7/Vista）上能否用覆盖窗完整替换系统时钟：
-	/// 只要能找到任务栏与时钟控件就返回 true（覆盖窗不注入、不依赖 DLL，无失败路径）。
-	/// </summary>
-	public static bool CanCoverLegacy()
-	{
-		try
-		{
-			nint tray = Native.FindWindow("Shell_TrayWnd", null);
-			if (tray == IntPtr.Zero) return false;
-			nint notify = Native.FindWindowEx(tray, IntPtr.Zero, "TrayNotifyWnd", null);
-			nint clock = notify == IntPtr.Zero ? IntPtr.Zero : Native.FindWindowEx(notify, IntPtr.Zero, "TrayClockWClass", null);
-			return clock != IntPtr.Zero;
-		}
-		catch
-		{
-			return false;
-		}
-	}
-
 	public static bool Win11Native()
 	{
 		if (Environment.OSVersion.Version.Build < 22000)
@@ -1545,12 +1405,6 @@ public static class SysClock
 
 	public static void UpdateIcon(AppSettings S, DateTime now, bool hide)
 	{
-		// 经典任务栏（Win7）：由 TaskbarClock 的覆盖窗自绘整块时钟（含天气图标），不再单独叠加图标窗
-		if (IsLegacyTray())
-		{
-			try { _wx?.Hide(); } catch { }
-			return;
-		}
 		Rectangle r = ((hide || !IconSlot || !S.SysCustom || !Weather.Shown) ? Rectangle.Empty : IconRect(S, now));
 		string text;
 		if (hide)
@@ -1627,8 +1481,7 @@ public static class SysClock
 	{
 		try
 		{
-			// Win11 与 Win7 经典任务栏一样走「系统格式」，都需要校验实际显示的时钟文字
-			if (S.SysCustom && (Win11Native() || IsLegacyTray()))
+			if (S.SysCustom && Win11Native())
 			{
 				Verify(S, now, ClockRect(S, now, raw: true));
 			}
@@ -1640,7 +1493,7 @@ public static class SysClock
 
 	private static void Verify(AppSettings S, DateTime now, Rectangle clock)
 	{
-		if (!S.SysCustom || !(Win11Native() || IsLegacyTray()))
+		if (!S.SysCustom || !Win11Native())
 		{
 			NotShown = false;
 			_miss = 0;
