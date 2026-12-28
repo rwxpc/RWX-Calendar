@@ -1,4 +1,4 @@
-# 任我行日历win10 1.0.6（源码工程）
+# 任我行日历 Win10/11 版 2.1.0（源码工程）
 
 基于「龙日历win10.exe」（v6.8.7，.NET 8 WinForms 单文件）反编译工程重构，
 按 5 张界面截图融合「多功能日历」的**日程**与**桌面事项清单**功能。
@@ -12,7 +12,7 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 ```
 
 依赖：.NET 8 SDK + WindowsDesktop 8.0 运行时；`libs/` 内备齐 NAudio / System.Speech 等 DLL。
-图标：`app.ico`（=Calendar.ico）；关于窗口显示「任我行日历win10 1.0.3 · 作者/版权 任我行电脑工作室」。
+图标：`app.ico`（=Calendar.ico）；当前版本 **2.1.0**（`Properties/AssemblyInfo.cs`：AssemblyVersion/FileVersion 2.1.0.0、InformationalVersion 2.1.0），与兼容版、Win7 版统一。本工程同时用 `-p:Win7Edition=true` 编译出 Win7 专用版。
 
 ## 已实现的融合功能（对应截图）
 
@@ -142,3 +142,16 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 **实机验证（Win11 1920×1080）**：植入 40 秒后到点的日程 → 到点弹窗 → 语音播完（离线路径约 9 秒）后循环开始：日志依次出现 `第 1 次发声`(17:55:25) → `第 2 次`(17:55:27) → `第 3 次` → `第 10 次`(17:55:44) → `第 20 次`(17:56:04)，每约 2 秒一次；点「确认完成」窗口关闭后不再有新的发声记录（循环停止）。测试日程已清理、用户数据已还原。
 
 **影响范围**：`Chime.cs`（循环提示音实现）、`ScheduleReminderForm.cs`（ArmLoop 门控与抑制）、`AppCore.cs`（3 处调用顺序）。其它提示音（到点语音 `SoundQueue.Speak`、报警提示 `SoundQueue.Beep(SystemSounds.Exclamation)`、倒计时结束音 `AlarmService.PlayCountdownSound`、计时器秒嘀声 `Chime.PlayWav`、整点报时 `Chime.PlayTime`、闹钟 `AlarmRingForm`）均未改其播放通道，且与新的循环提示音（独立 WaveOut）互不阻塞、互不打断。
+
+## 2026-12-28 2.1.0（三版本统一发行）
+
+与兼容版 `任我行日历.exe`、Win7 专用版统一为 **2.1.0**；GitHub `rwxpc/RWX-Calendar` 已发布 `v2.1.0`（三个 exe 资产）。
+
+- 设置 → **任务栏时钟** 新增「周数和年进度」区块（原「生活助手」）；周数算法、自定义开始日期、显示项与配置键不变。因加载/保存回调在 `BuildFeatures4` 而页面构建在构造函数，相关控件提升为 `SettingsForm` 类字段。
+- 时钟样式：移除「农历日」字段；第一行与第二行都含星期时仅保留第一行（`Fmt.DedupeWeekday` 在加载旧配置与保存自定义格式时自动去重）；`{周数}` 与本页「周数」勾选同步。
+- 倒计时：长文本按像素断行并支持悬停完整预览（新增 `YunCal/TextWrap.cs`）。
+- 语音：报时/天气/日程/闹钟/提醒统一 Windows 中文 SAPI（zh-CN），不再依赖在线 EdgeTTS 与内置录音；数字时间自动转中文朗读。
+- 日程对话框新增「提醒（可选）」。
+- 构建：`-p:Win7Edition=true` 会编译出 `任我行日历-Win7版.exe`（编译期禁注入），默认配置为 Win10/11 版。
+
+> 兼容版（net48 工程 `任我行日历2.0.1-源码/`）另有 UNC 网络路径下点击「设置」无响应的修复（`YunCal/Environment.cs` 的安全图标获取），本工程为 .NET 8，不涉及。

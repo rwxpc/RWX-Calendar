@@ -31,7 +31,7 @@ dotnet build 任我行日历.csproj -c Release
 | `YunCal/AppCore.cs` | 右键菜单「桌面事项清单（日程融合）」入口；`DoAction` / `OnHotkey` 的 `unified` 分支；启动时一次性从旧版 `electron-calendar` 导入数据（`.legacy-imported` 标记） |
 | `YunCal/Paths.cs` | 数据目录改为 `%APPDATA%\RWXCalendar`（与龙日历 `Longrili` 隔离） |
 | `YunCal/Program.cs` / `AppCore.cs` / `ClockHook.cs` | 单实例互斥体/事件/共享内存改名为 `RWXCalendar_*`，避免与本机已装的龙日历互斥冲突 |
-| `Properties/AssemblyInfo.cs` | 产品/公司/版权/版本：任我行日历 1.0.0，任我行电脑工作室 |
+| `Properties/AssemblyInfo.cs` | 产品/公司/版权/版本：任我行日历 2.1.0，任我行电脑工作室 |
 | `ModuleInit.cs` | 补回 ilspy 反编译丢失的 `<Module>` 静态构造函数（Costura 挂载） |
 
 ## 数据兼容
