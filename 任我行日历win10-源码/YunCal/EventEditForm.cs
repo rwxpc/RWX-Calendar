@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace YunCal;
 
-public sealed class EventEditForm : Form
+public sealed class EventEditForm : Form, IThemeAware
 {
 	private sealed class Opt
 	{
@@ -61,6 +61,7 @@ public sealed class EventEditForm : Form
 		AutoScaleMode = AutoScaleMode.Dpi;
 		AutoScaleDimensions = new SizeF(96f, 96f);
 		Font = new Font(UiFont.Name, 9.5f);
+		UiTheme.Apply(this);
 		TopMost = true;
 		AutoSize = true;
 		AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -275,5 +276,11 @@ public sealed class EventEditForm : Form
 			});
 			tl.Controls.Add(c);
 		}
+	}
+	public void ApplyUiTheme()
+	{
+		UiTheme.Apply(this);
+		UiPaint.RefreshStyledButtons(this);
+		Invalidate(true);
 	}
 }

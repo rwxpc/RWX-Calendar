@@ -18,7 +18,7 @@ namespace YunCal;
 ///  - 允许拖动：按住标题栏即可自由移动，松手时若距屏幕边缘 ≤16px 自动吸附（悬浮感），
 ///    位移用 Cursor.Position 差值计算，_drag 只在左键按下期间有效，不会误触。
 /// </summary>
-public sealed class DeskTodoForm : Form
+public sealed class DeskTodoForm : Form, IThemeAware
 {
     private static DeskTodoForm _open;
 
@@ -33,6 +33,7 @@ public sealed class DeskTodoForm : Form
     private readonly Button _close = new Button();
     private readonly ResizeGrip _grip;
     private readonly Action _onStoreChanged;
+    private Label _titleLabel;
 
     private const int BarHeight = 34;
 
@@ -82,24 +83,26 @@ public sealed class DeskTodoForm : Form
         // 设计图窗口约 324x410（含 1px 边框），客户区用 320x400，保证所有元素完整显示
         ClientSize = new Size(320, 400);
         MinimumSize = new Size(260, 220);
-        BackColor = Color.White;
+        UiTheme.Apply(this);
+        UiPalette p = UiTheme.P;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
         Padding = new Padding(1);
 
         _bar.Dock = DockStyle.Top;
         _bar.Height = BarHeight;
-        _bar.BackColor = Color.FromArgb(245, 247, 250);
+        _bar.BackColor = p.Group;
 
         Label title = new Label
         {
             Text = "待办事项",
             Font = new Font(UiFont.Name, 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(47, 107, 255),
+            ForeColor = p.Accent,
             AutoSize = true,
             Location = new Point(10, 8),
-            BackColor = Color.FromArgb(245, 247, 250)
+            BackColor = p.Group
         };
+        _titleLabel = title;
 
         SetupBarButton(_top, "顶", 26, true);
         SetupBarButton(_export, "导出", 48, false);
@@ -113,8 +116,7 @@ public sealed class DeskTodoForm : Form
         {
             OnTop = !OnTop;
             TopMost = OnTop;
-            _top.BackColor = OnTop ? Color.FromArgb(47, 107, 255) : Color.FromArgb(245, 247, 250);
-            _top.ForeColor = OnTop ? Color.White : Color.FromArgb(90, 100, 120);
+            UiPaint.StyleButton(_top, OnTop ? UiButtonStyle.Primary : UiButtonStyle.Ghost);
         };
         _export.Click += (object? _, EventArgs _) => Export();
         _add.Click += (object? _, EventArgs _) => AddNew();
@@ -173,7 +175,7 @@ public sealed class DeskTodoForm : Form
 
         _list.Dock = DockStyle.Fill;
         _list.AutoScroll = true;
-        _list.BackColor = Color.White;
+        _list.BackColor = p.Bg;
         _list.DoubleClick += (object? _, EventArgs _) => AddNew();
         _list.Click += (object? _, EventArgs _) => { _selectedId = ""; RefreshList(); };
 
@@ -232,12 +234,8 @@ public sealed class DeskTodoForm : Form
         b.Text = text;
         b.AutoSize = false;
         b.Size = new Size(width, 24);
-        b.FlatStyle = FlatStyle.Flat;
-        b.FlatAppearance.BorderSize = 0;
         b.Font = new Font(UiFont.Name, 9.5f);
-        b.BackColor = blue ? Color.FromArgb(47, 107, 255) : Color.FromArgb(245, 247, 250);
-        b.ForeColor = blue ? Color.White : Color.FromArgb(90, 100, 120);
-        b.Cursor = Cursors.Hand;
+        UiPaint.StyleButton(b, blue ? UiButtonStyle.Primary : UiButtonStyle.Ghost);
     }
 
     /// <summary>标题栏按钮自右向左排布，任何宽度/DPI 下都不会越界被裁切。</summary>
@@ -312,18 +310,19 @@ public sealed class DeskTodoForm : Form
     private Panel MakeRow(TodoItem t, int width)
     {
         bool selected = t.Id == _selectedId;
+        UiPalette p = UiTheme.P;
         Panel row = new Panel
         {
             Height = 30,
             Width = width,
-            BackColor = selected ? Color.FromArgb(232, 240, 255) : Color.White,
+            BackColor = selected ? p.AccentSoft : p.Elev,
             Cursor = Cursors.Hand
         };
         Label text = new Label
         {
             Text = t.Title + (t.Done ? "  ✓" : ""),
-            ForeColor = t.Done ? Color.Gray : SchedulePanel.ColorOf(t.Priority >= 2 ? "orange" : "blue"),
-            Font = new Font(UiFont.Name, 10f),
+            ForeColor = t.Done ? p.Label3 : (t.Priority >= 2 ? p.Orange : p.Label),
+            Font = new Font(UiFont.Name, 10f, t.Done ? FontStyle.Strikeout : FontStyle.Regular),
             AutoSize = false,
             AutoEllipsis = true,
             Location = new Point(10, 6),
@@ -333,7 +332,7 @@ public sealed class DeskTodoForm : Form
         Label del = new Label
         {
             Text = "✕",
-            ForeColor = Color.Gray,
+            ForeColor = p.Label3,
             AutoSize = true,
             Location = new Point(Math.Max(20, width - 28), 6),
             Cursor = Cursors.Hand,
@@ -349,9 +348,23 @@ public sealed class DeskTodoForm : Form
             if (_selectedId == t.Id) _selectedId = "";
             RefreshList();
         };
+        del.MouseEnter += (object? _, EventArgs _) => del.ForeColor = UiTheme.P.Red;
+        del.MouseLeave += (object? _, EventArgs _) => del.ForeColor = UiTheme.P.Label3;
         row.Controls.Add(text);
         row.Controls.Add(del);
         return row;
+    }
+
+    public void ApplyUiTheme()
+    {
+        UiPalette p = UiTheme.P;
+        UiTheme.Apply(this);
+        _bar.BackColor = p.Group;
+        if (_titleLabel != null) { _titleLabel.ForeColor = p.Accent; _titleLabel.BackColor = p.Group; }
+        _list.BackColor = p.Bg;
+        UiPaint.StyleButton(_top, OnTop ? UiButtonStyle.Primary : UiButtonStyle.Ghost);
+        UiPaint.RefreshStyledButtons(this);
+        RefreshList();
     }
 
     private void AddNew()

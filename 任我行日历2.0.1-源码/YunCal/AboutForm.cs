@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace YunCal;
 
-internal sealed class AboutForm : Form
+internal sealed class AboutForm : Form, IThemeAware
 {
 	private sealed class ScrollList : Control
 	{
@@ -40,7 +40,7 @@ internal sealed class AboutForm : Form
 		{
 			_lines = lines;
 			SetStyle(ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, value: true);
-			BackColor = Color.FromArgb(248, 249, 250);
+			BackColor = UiTheme.P.Group;
 			Cursor = Cursors.Default;
 			_t.Tick += (object? _, EventArgs _) =>
 			{
@@ -259,7 +259,7 @@ internal sealed class AboutForm : Form
 		Font = new Font(UiFont.Name, 9.5f);
 		// 2026-12-25：窗口高度按内容收紧，消除滚动区下方那块大空白（内容底部到 ClientSize 只留 8px）
 		ClientSize = new Size(560, 506);
-		BackColor = Color.White;
+		BackColor = UiTheme.P.Bg;
 		try
 		{
 			Icon = YunCal.Environment.AppIcon;
@@ -293,14 +293,14 @@ internal sealed class AboutForm : Form
 		Label label = new Label
 		{
 			Text = "版本 " + Version + "  ·  Windows 7 ~ Windows 11  64 位",
-			ForeColor = Color.DimGray,
+			ForeColor = UiTheme.P.Label2,
 			AutoSize = true,
 			Location = new Point(99, 56)
 		};
 		Label label2 = new Label
 		{
 			Text = "作者：任我行电脑工作室 · Copyright © 2026 任我行电脑工作室",
-			ForeColor = Color.DimGray,
+			ForeColor = UiTheme.P.Label2,
 			AutoSize = true,
 			Location = new Point(99, 74)
 		};
@@ -315,7 +315,7 @@ internal sealed class AboutForm : Form
 		Label lblUpdate = new Label
 		{
 			Text = "发布者：github.com/rwxpc/RWX-Calendar",
-			ForeColor = Color.DimGray,
+			ForeColor = UiTheme.P.Label2,
 			AutoSize = false,
 			AutoEllipsis = true,
 			Location = new Point(132, 472),
@@ -325,7 +325,7 @@ internal sealed class AboutForm : Form
 		{
 			btnUpdate.Enabled = false;
 			btnUpdate.Text = "检查中…";
-			lblUpdate.ForeColor = Color.DimGray;
+			lblUpdate.ForeColor = UiTheme.P.Label2;
 			lblUpdate.Text = "正在连接 GitHub 检查更新…";
 			try
 			{
@@ -377,7 +377,7 @@ internal sealed class AboutForm : Form
 		Label label3 = new Label
 		{
 			Text = "数据文件夹：" + Paths.Dir,
-			ForeColor = Color.DimGray,
+			ForeColor = UiTheme.P.Label2,
 			AutoEllipsis = true,
 			Location = new Point(24, 404),
 			Size = new Size(512, 20)
@@ -420,6 +420,13 @@ internal sealed class AboutForm : Form
 			UpdateChecker.OpenUrl(url);
 		}
 		catch { }
+	}
+	public void ApplyUiTheme()
+	{
+		UiPalette p = UiTheme.P;
+		BackColor = p.Bg;
+		foreach (Control c in Controls) if (c is Panel) c.BackColor = p.Group;
+		Invalidate(true);
 	}
 }
 
@@ -652,4 +659,5 @@ public static class UpdateChecker
 		}
 		catch { }
 	}
+
 }

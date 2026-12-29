@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 namespace YunCal;
 
-public sealed class CalendarPanel : Form
+public sealed class CalendarPanel : Form, IThemeAware
 {
 	private readonly AppSettings S;
 
@@ -771,6 +771,13 @@ public sealed class CalendarPanel : Form
 		_add.FlatAppearance.BorderSize = 0;
 	}
 
+	public void ApplyUiTheme()
+	{
+		T = Theme.Current();
+		ApplyTheme();
+		Invalidate();
+	}
+
 	private void SyncBoxes()
 	{
 		_syncing = true;
@@ -1433,17 +1440,26 @@ public sealed class CalendarPanel : Form
 	{
 		DateTime now = DateTime.Now;
 		CityWx cityWx = SelCity();
-		_sceneOn = S.PanelScene && Weather.Ok;
+		UiPalette p = UiTheme.P;
+		_sceneOn = false;
 		WeatherDay weatherDay = ((_sel.Date != DateTime.Today && cityWx.Ok) ? cityWx.DayOf(_sel) : null);
-		if (_sceneOn)
+		// Apple HIG 平台转译：柔和天空蓝渐变头部 + 深色语义文字；
+		// 开启天气动态场景时只透出少量氛围，确保文字对比度始终 >= 7:1
+		bool scene = S.PanelScene && Weather.Ok;
+		if (scene)
 		{
 			WxScene.Draw(g, RF(0f, 0f, 380f, SceneH), Weather.Kind(weatherDay?.Code ?? (cityWx.Ok ? cityWx.Code : Weather.Code)), weatherDay == null && (now.Hour < 6 || now.Hour >= 18), S.PanelSceneAnim ? _animSw.Elapsed.TotalSeconds : 20.0, T.Back, K);
+			UiPaint.FillGradientRound(g, RF(0f, 0f, 380f, SceneH), 0f, UiPaint.Alpha(p.HeadA, 228), UiPaint.Alpha(p.HeadB, 232), 160f);
 		}
-		Color color = (_sceneOn ? Color.White : T.Text);
-		Color color2 = (_sceneOn ? Color.FromArgb(235, 255, 255, 255) : T.Sub);
-		Color c = ((_sceneOn && S.PanelClock == 0) ? Color.White : ClockColor);
-		Color color3 = (_sceneOn ? Color.White : T.Accent);
-		Color c2 = (_sceneOn ? Color.FromArgb(T.Dark ? 80 : 64, 0, 0, 0) : T.Card);
+		else
+		{
+			UiPaint.FillGradientRound(g, RF(0f, 0f, 380f, SceneH), 0f, p.HeadA, p.HeadB, 160f);
+		}
+		Color color = p.Label;
+		Color color2 = p.Label2;
+		Color c = ClockColor;
+		Color color3 = p.AccentFill;
+		Color c2 = p.HeadCard;
 		Lunar.InRange(now);
 		if (S.Use12Hour)
 		{
@@ -1482,17 +1498,16 @@ public sealed class CalendarPanel : Form
 			DrawH(g, $"农历{Lunar.Get(dateTime)}  {Lunar.YearGanZhi(dateTime)}【{Lunar.ZodiacOf(dateTime)}】{Lunar.DayGanZhi(dateTime)}", F(13f), color2, RF(14f, 72f, 352f, 20f));
 		}
 		_settingsBtn = RF(338f, 12f, 28f, 28f);
-		if (_sceneOn)
-		{
-			RectangleF settingsBtn = _settingsBtn;
-			settingsBtn.Offset(K, K);
-			Gear(g, settingsBtn, Color.FromArgb(90, 0, 0, 0));
-		}
-		Gear(g, _settingsBtn, color2);
+		UiPaint.FillRound(g, _settingsBtn, 7f * K, p.HeadCard);
+		RectangleF gearR = _settingsBtn;
+		gearR.Inflate(-6f * K, -6f * K);
+		UiPaint.DrawIcon(g, "gear", gearR, color2);
 		_exitBtn = RF(300f, 14f, 36f, 24f);
+		UiPaint.FillRound(g, _exitBtn, 6f * K, _exitBtn.Contains(PointToClient(Cursor.Position)) ? p.Fill : p.HeadCard);
 		DrawH(g, "退出", F(12f), color2, _exitBtn, StringAlignment.Center);
 		RectangleF r = RF(14f, 98f, 352f, 80 + _ex);
-		Fill(g, r, c2, 8f);
+		Fill(g, r, c2, 11f);
+		UiPaint.StrokeRound(g, r, 11f * K, p.GlassLine, 1f);
 		_wxRefreshBtn = RF(340f, 100f, 24f, 22f);
 		_wxSpeakBtn = RF(314f, 100f, 24f, 22f);
 		Speaker(g, _wxSpeakBtn, color3);
@@ -1692,17 +1707,19 @@ public sealed class CalendarPanel : Form
 			Holidays.Info info = Holidays.Get(dateTime3);
 			if (flag4)
 			{
-				Fill(g, r3, T.Accent, 6f);
+				Fill(g, r3, T.Accent, 10f);
+				// 今日焦点：实心蓝胶囊 + 底部短刻度（关闭彩色也仍可识别）
+				Fill(g, new RectangleF(rect.X + rect.Width / 2f - 7f * K, rect.Bottom - 5f * K, 14f * K, 2.5f * K), T.AccentText, 1.2f);
 			}
 			else if (flag5)
 			{
-				using GraphicsPath path = Round(r3, 6f * K);
+				using GraphicsPath path = Round(r3, 10f * K);
 				using Pen pen2 = new Pen(T.Accent, 1.5f * K);
 				g.DrawPath(pen2, path);
 			}
 			else if (j == _hoverCell)
 			{
-				Fill(g, r3, T.Hover, 6f);
+				Fill(g, r3, T.Hover, 10f);
 			}
 			DayOfWeek dayOfWeek = dateTime3.DayOfWeek;
 			bool flag6 = ((dayOfWeek == DayOfWeek.Sunday || dayOfWeek == DayOfWeek.Saturday) ? true : false);
@@ -1768,14 +1785,13 @@ public sealed class CalendarPanel : Form
 			if (EventStore.Any(dateTime3))
 			{
 				using SolidBrush brush2 = new SolidBrush(flag4 ? T.AccentText : T.Accent);
-				g.FillEllipse(brush2, rect.X + rect.Width / 2f - 2f * K, rect.Bottom - 6f * K, 4f * K, 4f * K);
+				float dotY = flag4 ? rect.Bottom - 10f * K : rect.Bottom - 6f * K;
+				g.FillEllipse(brush2, rect.X + rect.Width / 2f - 2f * K, dotY, 4f * K, 4f * K);
 			}
 		}
 		float num16 = GridTop + 12f + 288f + 6f;
-		using (Pen pen3 = new Pen(T.Line, 1f))
-		{
-			g.DrawLine(pen3, 14f * K, (num16 - 2f) * K, 366f * K, (num16 - 2f) * K);
-		}
+		// 底部 5 入口改为分段控件视觉：弱化边框，强化选中
+		Fill(g, RF(10f, num16, 360f, 36f), p.Fill, 9f);
 		float[] array2 = new float[5] { 44f, 44f, 104f, 76f, 44f };
 		float num17 = (352f - array2.Sum()) / (float)(TabNames.Length - 1);
 		float num18 = 14f;
@@ -1784,15 +1800,18 @@ public sealed class CalendarPanel : Form
 		{
 			_tabRects[k] = RF(num18, num16 + 2f, array2[k], 30f);
 			bool flag9 = _expanded && k == _tab;
-			if (_tabRects[k].Contains(point) && !flag9)
-			{
-				Fill(g, _tabRects[k], T.Hover, 5f);
-			}
-			DrawT(g, TabNames[k], F(13.5f, flag9 ? FontStyle.Bold : FontStyle.Regular), flag9 ? T.Text : T.Sub, _tabRects[k], StringAlignment.Center);
+			bool tabHover = _tabRects[k].Contains(point) && !flag9;
 			if (flag9)
 			{
-				Fill(g, RF(num18 + array2[k] / 2f - 10f, num16 + 32f, 20f, 3f), T.Accent, 1.5f);
+				UiPaint.DrawShadow(g, _tabRects[k], 7f * K, 4f * K);
+				Fill(g, _tabRects[k], p.Elev, 7f);
+				Fill(g, _tabRects[k], p.AccentSoft, 7f);
 			}
+			else if (tabHover)
+			{
+				Fill(g, _tabRects[k], p.Fill2, 7f);
+			}
+			DrawT(g, TabNames[k], F(12.5f, flag9 ? FontStyle.Bold : FontStyle.Regular), flag9 ? p.Accent : (tabHover ? p.Label : p.Label2), _tabRects[k], StringAlignment.Center);
 			num18 += array2[k] + num17;
 		}
 		if (!_expanded)

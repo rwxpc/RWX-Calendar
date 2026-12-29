@@ -2,6 +2,10 @@ using System.Drawing;
 
 namespace YunCal;
 
+/// <summary>
+/// 兼容旧代码的主题适配层：底层统一使用 UiTheme 的 Apple HIG 语义色板，
+/// 并跟随 Windows 系统深浅主题自动切换。
+/// </summary>
 public sealed class Theme
 {
 	public bool Dark;
@@ -34,42 +38,23 @@ public sealed class Theme
 
 	public static Theme Current()
 	{
-		if (!AppSettings.AppsDark)
-		{
-			return new Theme
-			{
-				Dark = false,
-				Back = Color.FromArgb(243, 243, 243),
-				Card = Color.White,
-				Text = Color.FromArgb(25, 25, 25),
-				Sub = Color.FromArgb(95, 95, 95),
-				Dim = Color.FromArgb(175, 175, 175),
-				Accent = Color.FromArgb(0, 103, 192),
-				AccentText = Color.White,
-				Festival = Color.FromArgb(220, 70, 40),
-				Weekend = Color.FromArgb(215, 50, 50),
-				Off = Color.FromArgb(20, 150, 70),
-				Work = Color.FromArgb(120, 120, 120),
-				Line = Color.FromArgb(225, 225, 225),
-				Hover = Color.FromArgb(232, 232, 232)
-			};
-		}
+		UiPalette p = UiTheme.P;
 		return new Theme
 		{
-			Dark = true,
-			Back = Color.FromArgb(32, 32, 32),
-			Card = Color.FromArgb(43, 43, 43),
-			Text = Color.FromArgb(240, 240, 240),
-			Sub = Color.FromArgb(180, 180, 180),
-			Dim = Color.FromArgb(100, 100, 100),
-			Accent = Color.FromArgb(76, 160, 255),
-			AccentText = Color.Black,
-			Festival = Color.FromArgb(255, 140, 110),
-			Weekend = Color.FromArgb(255, 120, 120),
-			Off = Color.FromArgb(70, 190, 110),
-			Work = Color.FromArgb(150, 150, 150),
-			Line = Color.FromArgb(60, 60, 60),
-			Hover = Color.FromArgb(55, 55, 55)
+			Dark = p.Dark,
+			Back = p.Bg,
+			Card = p.Elev,
+			Text = p.Label,
+			Sub = p.Label2,
+			Dim = p.Label3,
+			Accent = p.PrimaryFill,
+			AccentText = p.PrimaryText,
+			Festival = p.Red,
+			Weekend = p.Red,
+			Off = p.Green,
+			Work = p.Label2,
+			Line = p.Line,
+			Hover = UiPaint.Blend(p.Group, p.Fill2, p.Dark ? 0.35 : 0.25)
 		};
 	}
 }

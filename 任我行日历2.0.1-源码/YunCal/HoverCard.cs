@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace YunCal;
 
-public sealed class HoverCard : Form
+public sealed class HoverCard : Form, IThemeAware
 {
 	private Theme T = Theme.Current();
 
@@ -65,7 +65,16 @@ public sealed class HoverCard : Form
 		TopMost = true;
 		StartPosition = FormStartPosition.Manual;
 		DoubleBuffered = true;
+		AllowTransparency = true;
 		AutoScaleMode = AutoScaleMode.None;
+	}
+
+	public void ApplyUiTheme()
+	{
+		T = Theme.Current();
+		UiPalette p = UiTheme.P;
+		BackColor = UiTheme.ReduceTransparency ? p.Elev : p.Glass;
+		Invalidate();
 	}
 
 	private List<(string text, bool bold)> Lines()
@@ -165,7 +174,8 @@ public sealed class HoverCard : Form
 	public void ShowAt(Rectangle anchor)
 	{
 		T = Theme.Current();
-		BackColor = T.Card;
+		UiPalette p = UiTheme.P;
+		BackColor = UiTheme.ReduceTransparency ? p.Elev : p.Glass;
 		Screen screen = Screen.FromRectangle(anchor);
 		K = (float)DeviceDpi / 96f;
 		List<(string, bool)> list = Lines();
@@ -182,6 +192,7 @@ public sealed class HoverCard : Form
 					int num2 = (int)(21f * K);
 					float num3 = ((_wxLine >= 0) ? (38f * K) : 0f);
 					Size = new Size((int)(num + 24f * K + ((num3 > 0f) ? (num3 + 10f * K) : 0f)), list.Count * num2 + (int)(16f * K));
+					Region = new Region(UiPaint.Rounded(new RectangleF(0f, 0f, Width - 1, Height - 1), UiPaint.RadiusCard));
 					_iconR = ((num3 > 0f) ? new RectangleF((float)Size.Width - 12f * K - num3, 8f * K + (float)(_wxLine * num2) + (float)num2 - num3 / 2f - 1f * K, num3, num3) : RectangleF.Empty);
 					if (!_iconR.IsEmpty && WxIcon.Animate)
 					{
@@ -255,8 +266,10 @@ public sealed class HoverCard : Form
 		}
 		Font f = _f;
 		Font fb = _fb;
-		using SolidBrush solidBrush = new SolidBrush(T.Text);
-		using SolidBrush solidBrush2 = new SolidBrush(T.Sub);
+		UiPalette p = UiTheme.P;
+		UiPaint.StrokeRound(graphics, new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), UiPaint.RadiusCard, UiTheme.ReduceTransparency ? p.Line : p.GlassLine, 1f);
+		using SolidBrush solidBrush = new SolidBrush(p.Label);
+		using SolidBrush solidBrush2 = new SolidBrush(p.Label2);
 		float num = 8f * K;
 		foreach (var (s, flag) in list)
 		{

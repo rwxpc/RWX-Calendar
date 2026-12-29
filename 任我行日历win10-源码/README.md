@@ -1,4 +1,4 @@
-# 任我行日历 Win10/11 版 2.1.1（源码工程）
+# 任我行日历 Win10/11 版 2.2.0（源码工程）
 
 基于「龙日历win10.exe」（v6.8.7，.NET 8 WinForms 单文件）反编译工程重构，
 按 5 张界面截图融合「多功能日历」的**日程**与**桌面事项清单**功能。
@@ -12,7 +12,7 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 ```
 
 依赖：.NET 8 SDK + WindowsDesktop 8.0 运行时；`libs/` 内备齐 NAudio / System.Speech 等 DLL。
-图标：`app.ico`（=Calendar.ico）；当前版本 **2.1.1**（`Properties/AssemblyInfo.cs`：AssemblyVersion/FileVersion 2.1.1.0、InformationalVersion 2.1.1），与兼容版、Win7 版统一。本工程同时用 `-p:Win7Edition=true` 编译出 Win7 专用版。
+图标：`app.ico`（=Calendar.ico）；当前版本 **2.2.0**（`Properties/AssemblyInfo.cs`：AssemblyVersion/FileVersion 2.2.0.0、InformationalVersion 2.2.0），与兼容版、Win7 版统一。本工程同时用 `-p:Win7Edition=true` 编译出 Win7 专用版。
 
 ## 已实现的融合功能（对应截图）
 
@@ -167,3 +167,13 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 - **日历左下角「日程」入口统一**：`CalendarPanel` 左下角「日程」标签与日期格双击改为 `HidePanel()` + `SchedulePanel.ShowOnce(S, 选中日期)`，不再展开旧的内嵌日程页；与右键「设置日程 / 查看当日日程」、主菜单「日程」打开同一个窗口，功能、UI 完全一致。
 - **版本**：三版本（兼容版 / Win10_11 版 / Win7 版）统一 **2.1.1** 并全部发行；`docs/screenshots/06-schedule-dialog.png` 为 2.1.1 日程对话框截图。
 - **实机验证（Win11 1920×1080）**：日程窗口顶部「全天」完整可见、提醒按钮与颜色框间距正常；提醒菜单出现「法定工作日」，单独选中后按钮文字变为「法定工作日」，添加后 `events.json` 记录 `Reminders:[-3]`，到点正常弹出「日程提醒」窗口；「编辑日程」提醒列表出现「法定工作日」，勾选保存得 `[-3,0]`，重开回显已勾选；点击日历面板左下角「日程」与日期双击均打开同一个「日程」窗口。兼容版与 Win7 版同样实测通过。
+
+## 2026-12-29 2.2.0（Apple 设计风格全量 UI 改造）
+
+- **设计系统**：新增 `YunCal/UiTheme.cs`（浅/深语义色令牌 + Windows 系统主题监听）、`UiPaint.cs`（圆角/渐变/阴影/线性图标/按钮状态）、`UiMenuRenderer.cs`（浮层菜单）；重写 `Theme.cs` 兼容旧字段；`Program.cs` 先 `SetUnhandledExceptionMode` 再 `UiTheme.Start()` 并注册全局菜单渲染器。
+- **日历头部与浮层**：`CalendarPanel.cs` 改为柔和天空蓝渐变 + 深色语义文字、天气卡片、今日实心蓝胶囊、底部分段控件；`HoverCard.cs` 圆角高光边与 Regular 材质，尊重系统「减少透明度」。
+- **设置侧边栏**：新增 `UiSidebar.cs`，`SettingsForm.cs` 的 9 个顶部标签改为左侧固定侧边栏，无原生标签头残留，9 个分页名称、顺序与配置键不变。
+- **工具下划线标签栏**：新增 `UiUnderlineTabControl.cs`，`ToolsForm.cs` 顶部自绘下划线标签 + 2px 蓝色指示；原生 `TabControl` 标签条压缩并遮罩，页面由原生 `TabControl` 承载，保留倒计时页等原有布局与 AutoScroll 行为。
+- **日程/提醒/待办/关于**：`SchedulePanel.cs`、`ScheduleReminderForm.cs`、`DeskTodoForm.cs`、`EventEditForm.cs`、`AboutForm.cs` 接入 `IThemeAware` 与 `UiPaint.StyleButton`；修复 `FlatAppearance.BorderColor` 不接受 `Color.Transparent` 导致待办窗口打不开的异常。
+- **深色模式**：跟随 Windows 系统主题自动切换（`WM_SETTINGCHANGE` / `WM_THEMECHANGED`），所有已打开窗口即时刷新，输入控件底色同步。
+- **版本与截图**：三版本统一 **2.2.0** 并全部发行；根目录 `docs/screenshots/` 更新为 7 张 2.2.0 实拍截图（含深色模式）。

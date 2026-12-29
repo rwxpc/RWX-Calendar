@@ -12,7 +12,7 @@ namespace YunCal;
 /// 每条：彩色竖条 | 蓝色时间胶囊（日期 星期 时间）| 橙色标题 | 按钮 [发送到待办事项] [稍后10分钟] [确认完成]
 /// 底部：[全部稍后 10 分钟] [全部完成]；状态栏提示「X 分钟后提醒：… · 完成后归档到日程日志」
 /// </summary>
-public sealed class ScheduleReminderForm : Form
+public sealed class ScheduleReminderForm : Form, IThemeAware
 {
     private static ScheduleReminderForm _open;
     private static DateTime _openAt;
@@ -102,6 +102,7 @@ public sealed class ScheduleReminderForm : Form
     private readonly Label _closeX = new Label();
     private readonly Button _allSnooze = new Button();
     private readonly Button _allDone = new Button();
+    private Label _head;
 
     /// <summary>稍后提醒间隔（分钟）</summary>
     public const int SnoozeMinutes = 10;
@@ -215,18 +216,20 @@ public sealed class ScheduleReminderForm : Form
         AutoScaleDimensions = new SizeF(96f, 96f);
         Font = new Font(UiFont.Name, 9.5f);
         ClientSize = new Size(470, 380);
-        BackColor = Color.White;
+        UiTheme.Apply(this);
+        UiPalette p = UiTheme.P;
 
         Label head = new Label
         {
-            Text = "📣 日程提醒",
+            Text = "日程提醒",
             Font = new Font(UiFont.Name, 11f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(47, 107, 255),
+            ForeColor = p.Accent,
             AutoSize = true,
             Location = new Point(14, 10)
         };
-        _music.Text = "♫"; _music.ForeColor = Color.Gray; _music.AutoSize = true; _music.Location = new Point(360, 10); _music.Cursor = Cursors.Hand;
-        _closeX.Text = "✕"; _closeX.ForeColor = Color.Gray; _closeX.AutoSize = true; _closeX.Location = new Point(430, 10); _closeX.Cursor = Cursors.Hand;
+        _head = head;
+        _music.Text = "♫"; _music.ForeColor = p.Label2; _music.AutoSize = true; _music.Location = new Point(360, 10); _music.Cursor = Cursors.Hand;
+        _closeX.Text = "✕"; _closeX.ForeColor = p.Label2; _closeX.AutoSize = true; _closeX.Location = new Point(430, 10); _closeX.Cursor = Cursors.Hand;
         _closeX.Click += (object? _, EventArgs _) => { StopLoopBeep(); Close(); };
         // ♫ 按钮：用户主动试听一声提示音（先停循环，避免循环提示音与这声重叠）
         _music.Click += (object? _, EventArgs _) =>
@@ -237,21 +240,16 @@ public sealed class ScheduleReminderForm : Form
         _list.Location = new Point(10, 40);
         _list.Size = new Size(450, 250);
         _list.AutoScroll = true;
-        _list.BackColor = Color.White;
+        _list.BackColor = p.Bg;
 
         _allSnooze.Text = "全部稍后 10 分钟";
         _allSnooze.AutoSize = true;
         _allSnooze.Location = new Point(190, 312);
-        _allSnooze.FlatStyle = FlatStyle.Flat;
-        _allSnooze.Cursor = Cursors.Hand;
+        UiPaint.StyleButton(_allSnooze, UiButtonStyle.Ghost);
         _allDone.Text = "全部完成";
-        _allDone.BackColor = Color.FromArgb(47, 107, 255);
-        _allDone.ForeColor = Color.White;
-        _allDone.FlatStyle = FlatStyle.Flat;
         _allDone.AutoSize = true;
         _allDone.Location = new Point(340, 312);
-        _allDone.FlatAppearance.BorderSize = 0;
-        _allDone.Cursor = Cursors.Hand;
+        UiPaint.StyleButton(_allDone, UiButtonStyle.Tinted);
         _allSnooze.Click += (object? _, EventArgs _) =>
         {
             StopLoopBeep();
@@ -268,7 +266,7 @@ public sealed class ScheduleReminderForm : Form
         };
 
         _status.Text = $"{SnoozeMinutes} 分钟后再提醒：「完成」将归档到日程日志。";
-        _status.ForeColor = Color.Gray;
+        _status.ForeColor = p.Label2;
         _status.AutoSize = false;
         _status.Size = new Size(450, 18);
         _status.Location = new Point(14, 352);
@@ -297,26 +295,48 @@ public sealed class ScheduleReminderForm : Form
         _status.Location = new Point(14, Math.Max(40, h - 28));
     }
 
+    public void ApplyUiTheme()
+    {
+        UiPalette p = UiTheme.P;
+        UiTheme.Apply(this);
+        if (_head != null) _head.ForeColor = p.Accent;
+        _music.ForeColor = p.Label2;
+        _closeX.ForeColor = p.Label2;
+        _list.BackColor = p.Bg;
+        _status.ForeColor = p.Label2;
+        UiPaint.StyleButton(_allSnooze, UiButtonStyle.Ghost);
+        UiPaint.StyleButton(_allDone, UiButtonStyle.Tinted);
+        UiPaint.RefreshStyledButtons(this);
+        Rebuild();
+    }
+
     private void RebuildCards() => Rebuild();
 
     private void Rebuild()
     {
         _list.SuspendLayout();
         _list.Controls.Clear();
+        UiPalette p = UiTheme.P;
         int y = 0;
         int cardW = Math.Max(300, _list.ClientSize.Width - 10);
         foreach (CalEvent ev in _items)
         {
-            Panel card = new Panel { Height = 96, Width = cardW, Location = new Point(0, y), BackColor = Color.FromArgb(250, 251, 253) };
-            Panel strip = new Panel { Width = 4, Dock = DockStyle.Left, BackColor = SchedulePanel.ColorOf(ev.Color) };
+            Panel card = new Panel { Height = 96, Width = cardW, Location = new Point(0, y), BackColor = p.Elev };
+            card.Paint += (object? _, PaintEventArgs e) =>
+            {
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                UiPaint.StrokeRound(e.Graphics, new RectangleF(0.5f, 0.5f, card.Width - 1, card.Height - 1), UiPaint.RadiusCard, UiTheme.P.Line, 1f);
+            };
+            Panel strip = new Panel { Width = 3, Dock = DockStyle.Left, BackColor = SchedulePanel.ColorOf(ev.Color) };
 
             Label time = new Label
             {
                 Text = $"{ev.Date:yyyy年M月d日} {Lunar.WeekNames[(int)ev.Date.DayOfWeek]}" + (string.IsNullOrEmpty(ev.Time) ? " 全天" : " " + ev.Time),
-                ForeColor = Color.FromArgb(47, 107, 255),
-                BackColor = Color.FromArgb(232, 240, 255),
+                ForeColor = p.Accent,
+                BackColor = p.AccentSoft,
                 AutoSize = true,
-                Location = new Point(12, 8)
+                Location = new Point(12, 8),
+                Padding = new Padding(6, 2, 6, 2)
             };
             Label title = new Label
             {
@@ -344,33 +364,28 @@ public sealed class ScheduleReminderForm : Form
             {
                 Text = "确认完成",
                 AutoSize = true,
-                BackColor = Color.FromArgb(47, 107, 255),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
                 MinimumSize = new Size(88, 30),
                 Margin = new Padding(4, 0, 4, 0)
             };
-            done.FlatAppearance.BorderSize = 0;
+            UiPaint.StyleButton(done, UiButtonStyle.Primary);
             Button snooze = new Button
             {
                 Text = $"稍后{SnoozeMinutes}分钟",
                 AutoSize = true,
-                FlatStyle = FlatStyle.Flat,
                 MinimumSize = new Size(90, 30),
                 Margin = new Padding(4, 0, 4, 0)
             };
+            UiPaint.StyleButton(snooze, UiButtonStyle.Default);
             bool sent = IsSentToTodo(ev);
             Button send = new Button
             {
                 Text = sent ? "已发送到待办事项" : "发送到待办事项",
                 AutoSize = true,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White,
-                ForeColor = sent ? Color.FromArgb(120, 140, 120) : Color.FromArgb(39, 174, 96),
                 MinimumSize = new Size(88, 30),
                 Margin = new Padding(4, 0, 4, 0),
                 Enabled = !sent
             };
+            UiPaint.StyleButton(send, UiButtonStyle.Tinted);
             btns.Controls.Add(done);
             btns.Controls.Add(snooze);
             btns.Controls.Add(send);

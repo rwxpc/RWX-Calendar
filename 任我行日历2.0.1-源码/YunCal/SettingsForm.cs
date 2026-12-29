@@ -13,7 +13,7 @@ using System.Windows.Forms;
 
 namespace YunCal;
 
-public sealed class SettingsForm : Form
+public sealed class SettingsForm : Form, IThemeAware
 {
 	[ComImport]
 	[Guid("56FDF342-FD6D-11d0-958A-006097C9A090")]
@@ -51,6 +51,8 @@ public sealed class SettingsForm : Form
 	private class CVirtualDesktopManager
 	{
 	}
+
+	private UiSidebarTabs _tabs;
 
 	private Action _featLoad;
 
@@ -2726,6 +2728,13 @@ public sealed class SettingsForm : Form
 		}
 	}
 
+	public void ApplyUiTheme()
+	{
+		UiTheme.Apply(this);
+		_tabs?.ApplyUiTheme();
+		Invalidate(true);
+	}
+
 	public SettingsForm(AppSettings s, string status)
 	{
 		S = s;
@@ -2741,11 +2750,12 @@ public sealed class SettingsForm : Form
 		ClientSize = new Size(700, 760);
 		MinimumSize = new Size(520, 400);
 		Icon = AppIcon;
-		TabControl tabs = new TabControl
+		UiTheme.Apply(this);
+		UiSidebarTabs tabs = new UiSidebarTabs
 		{
-			Dock = DockStyle.Fill,
-			Padding = new Point(14, 5)
+			Dock = DockStyle.Fill
 		};
+		_tabs = tabs;
 		Dbl(tabs);
 		Dbl(this);
 		List<Action> prepFits = new List<Action>();

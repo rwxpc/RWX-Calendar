@@ -11,11 +11,11 @@ using System.Windows.Forms;
 
 namespace YunCal;
 
-public sealed class ToolsForm : Form
+public sealed class ToolsForm : Form, IThemeAware
 {
 	private readonly AppSettings S;
 
-	private readonly TabControl _tabs = new TabControl
+	private readonly UiUnderlineTabControl _tabs = new UiUnderlineTabControl
 	{
 		Dock = DockStyle.Fill
 	};
@@ -261,6 +261,7 @@ public sealed class ToolsForm : Form
 		AutoScaleMode = AutoScaleMode.Dpi;
 		AutoScaleDimensions = new SizeF(96f, 96f);
 		Font = new Font(UiFont.Name, 9.5f);
+		UiTheme.Apply(this);
 		ClientSize = new Size(860, 680);
 		MinimumSize = new Size(560, 420);
 		try
@@ -3049,7 +3050,7 @@ public sealed class ToolsForm : Form
 			Fill(_cdList);
 		};
 		p.AutoScroll = true;
-		p.BackColor = Color.FromArgb(245, 246, 248);
+		p.BackColor = UiTheme.P.Bg;
 		// 三段按固定顺序手工摆放，禁用停靠布局（AutoScroll 与 Dock 混用时，WinForms 会把 Bottom 控件摆到视口之外）
 		listBox.Dock = DockStyle.None;
 		bottom.Dock = DockStyle.None;
@@ -3732,14 +3733,15 @@ public sealed class ToolsForm : Form
 		TimeSpan t = ((TimerService.Running || TimerService.Stopped) ? TimerService.Remaining : new TimeSpan((int)_tH.Value, (int)_tM.Value, (int)_tS.Value));
 		_tBig.Text = TimerService.Format(t);
 		Label tBig = _tBig;
+		UiPalette tp = UiTheme.P;
 		Color foreColor;
 		if (TimerService.Running)
 		{
-			foreColor = (TimerService.Paused ? Color.DarkOrange : Color.FromArgb(30, 120, 220));
+			foreColor = (TimerService.Paused ? tp.Orange : tp.Accent);
 		}
 		else
 		{
-			foreColor = (TimerService.Stopped ? Color.Gray : Color.FromArgb(60, 60, 60));
+			foreColor = (TimerService.Stopped ? tp.Label3 : tp.Label);
 		}
 		tBig.ForeColor = foreColor;
 		Label tInfo = _tInfo;
@@ -4343,5 +4345,14 @@ public sealed class ToolsForm : Form
 			});
 			tl.Controls.Add(c);
 		}
+	}
+
+	public void ApplyUiTheme()
+	{
+		UiTheme.Apply(this);
+		_tabs.ApplyUiTheme();
+		UiPaint.RefreshStyledButtons(this);
+		if (_cdList?.Parent != null) _cdList.Parent.BackColor = UiTheme.P.Bg;
+		Invalidate(true);
 	}
 }

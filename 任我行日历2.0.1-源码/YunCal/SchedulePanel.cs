@@ -12,7 +12,7 @@ namespace YunCal;
 /// 表单：时间输入（带时钟图标，空=全天）、颜色下拉、内容输入（必填）、添加按钮
 /// 列表：全部日程 · 按到时间先后，最早排最上 —— 显示「当日 · 日期」，条目左色条 + 时间 + 标题 + 删除 x
 /// </summary>
-public sealed class SchedulePanel : Form
+public sealed class SchedulePanel : Form, IThemeAware
 {
     private static SchedulePanel _open;
 
@@ -32,6 +32,8 @@ public sealed class SchedulePanel : Form
     private readonly Label _listHead = new Label();
     private readonly Label _count = new Label();
     private readonly Panel _list = new Panel();
+    private Panel _card;
+    private Panel _divider;
 
     public static readonly (string name, string value)[] Colors = new[]
     {
@@ -124,7 +126,7 @@ public sealed class SchedulePanel : Form
         Font = new Font(UiFont.Name, 9.5f);
         ClientSize = new Size(460, 500);
         MinimumSize = new Size(460, 420);
-        BackColor = Color.White;
+        UiTheme.Apply(this);
         TopMost = true;
         try { Icon = YunCal.Environment.AppIcon; } catch { }
 
@@ -134,26 +136,28 @@ public sealed class SchedulePanel : Form
         int innerW = ClientSize.Width - padL - padR;
 
         // —— 头部：主标题（大号加粗）+ 副标题 + 关闭按钮，整块高度 64 ——
+        UiPalette p = UiTheme.P;
         _title.Font = new Font(UiFont.Name, 13f, FontStyle.Bold);
-        _title.ForeColor = Color.FromArgb(30, 34, 44);
+        _title.ForeColor = p.Label;
         _title.AutoSize = true;
         _title.Location = new Point(padL, 12);
         _sub.Font = new Font(UiFont.Name, 9f);
-        _sub.ForeColor = Color.FromArgb(138, 145, 158);
+        _sub.ForeColor = p.Label2;
         _sub.AutoSize = true;
         _sub.Location = new Point(padL + 1, 36);
 
-        // —— 输入卡片：白底淡灰描边，顶部一行（时间 + 全天 + 颜色），第二行（内容 + 添加按钮）——
+        // —— 输入卡片：圆角抬升表面，顶部一行（时间 + 全天 + 提醒 + 颜色），第二行（内容 + 添加按钮）——
         Panel card = new Panel
         {
             Location = new Point(padL, 66),
             Size = new Size(innerW, 108),
-            BackColor = Color.FromArgb(250, 251, 253)
+            BackColor = p.Elev
         };
+        _card = card;
         card.Paint += (object? _, PaintEventArgs e) =>
         {
-            using Pen pen = new Pen(Color.FromArgb(228, 232, 240));
-            e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            UiPaint.StrokeRound(e.Graphics, new RectangleF(0.5f, 0.5f, card.Width - 1, card.Height - 1), UiPaint.RadiusCard, UiTheme.P.Line, 1f);
         };
 
         // 时间输入（HH:mm:ss，带时钟图标；全天勾选时禁用）
@@ -252,29 +256,26 @@ public sealed class SchedulePanel : Form
 
         _add.Text = "添加";
         _add.Font = new Font(UiFont.Name, 10f, FontStyle.Bold);
-        _add.BackColor = Color.FromArgb(47, 107, 255);
-        _add.ForeColor = Color.White;
-        _add.FlatStyle = FlatStyle.Flat;
-        _add.FlatAppearance.BorderSize = 0;
+        UiPaint.StyleButton(_add, UiButtonStyle.Primary);
         _add.Location = new Point(card.Width - 14 - 96, 54);
         _add.Size = new Size(96, 42);
-        _add.Cursor = Cursors.Hand;
         _add.Click += (object? _, EventArgs _) => Add();
 
         _allDay.CheckedChanged += (object? _, EventArgs _) =>
         {
             _time.Enabled = !_allDay.Checked;
-            _time.ForeColor = _allDay.Checked ? Color.FromArgb(170, 175, 185) : Color.Black;
+            _time.ForeColor = _allDay.Checked ? UiTheme.P.Label3 : UiTheme.P.Label;
         };
 
         card.Controls.AddRange(new Control[] { _time, _allDay, _remind, _color, _content, _add });
 
         // —— 分隔线 + 列表标题行 ——
-        Panel divider = new Panel { Location = new Point(padL, 188), Size = new Size(innerW, 1), BackColor = Color.FromArgb(233, 236, 242) };
+        Panel divider = new Panel { Location = new Point(padL, 188), Size = new Size(innerW, 1), BackColor = UiTheme.P.Line };
+        _divider = divider;
 
         _listHead.Text = "全部日程";
         _listHead.Font = new Font(UiFont.Name, 10f, FontStyle.Bold);
-        _listHead.ForeColor = Color.FromArgb(40, 44, 54);
+        _listHead.ForeColor = p.Label;
         _listHead.AutoSize = true;
         _listHead.Location = new Point(padL, 200);
 
@@ -282,14 +283,14 @@ public sealed class SchedulePanel : Form
         _count.Font = new Font(UiFont.Name, 9f, FontStyle.Bold);
         _count.AutoSize = false;
         _count.TextAlign = ContentAlignment.MiddleRight;
-        _count.ForeColor = Color.FromArgb(47, 107, 255);
+        _count.ForeColor = p.Accent;
         _count.Size = new Size(60, 20);
         _count.Location = new Point(ClientSize.Width - padR - 60, 199);
 
         _list.Location = new Point(padL, 230);
         _list.Size = new Size(innerW, ClientSize.Height - 230 - 12);
         _list.AutoScroll = true;
-        _list.BackColor = Color.White;
+        _list.BackColor = p.Bg;
         _list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
 
         Controls.AddRange(new Control[] { _title, _sub, card, divider, _listHead, _count, _list });
@@ -377,6 +378,7 @@ public sealed class SchedulePanel : Form
             }
             _tip.SetToolTip(_remind, tip);
         }
+        UiPaint.StyleButton(_remind, (_remindSel != null && _remindSel.Count > 0) ? UiButtonStyle.Tinted : UiButtonStyle.Default);
     }
 
     private void Add()
@@ -478,8 +480,14 @@ public sealed class SchedulePanel : Form
 
     private Panel MakeRow(CalEvent ev, int width)
     {
-        Panel row = new Panel { Height = 34, Width = width, BackColor = Color.FromArgb(248, 249, 252), Cursor = Cursors.Hand };
-        Panel strip = new Panel { Width = 4, Dock = DockStyle.Left, BackColor = ColorOf(ev.Color) };
+        UiPalette p = UiTheme.P;
+        Panel row = new Panel { Height = 34, Width = width, BackColor = p.Elev, Cursor = Cursors.Hand };
+        row.Paint += (object? _, PaintEventArgs e) =>
+        {
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            UiPaint.StrokeRound(e.Graphics, new RectangleF(0.5f, 0.5f, row.Width - 1, row.Height - 1), 8f, p.Line, 1f);
+        };
+        Panel strip = new Panel { Width = 3, Dock = DockStyle.Left, BackColor = ColorOf(ev.Color) };
         Label time = new Label
         {
             Text = string.IsNullOrEmpty(ev.Time) ? "全天" : ev.Time,
@@ -493,7 +501,7 @@ public sealed class SchedulePanel : Form
         Label title = new Label
         {
             Text = ev.Title,
-            ForeColor = Color.FromArgb(30, 30, 30),
+            ForeColor = p.Label,
             AutoSize = false,
             AutoEllipsis = true,
             TextAlign = ContentAlignment.MiddleLeft,
@@ -504,7 +512,7 @@ public sealed class SchedulePanel : Form
         Label del = new Label
         {
             Text = "✕",
-            ForeColor = Color.Gray,
+            ForeColor = p.Label3,
             AutoSize = false,
             TextAlign = ContentAlignment.MiddleCenter,
             Location = new Point(width - 28, 6),
@@ -531,10 +539,30 @@ public sealed class SchedulePanel : Form
                 EventStoreChanged?.Invoke();
             }
         };
+        del.MouseEnter += (object? _, EventArgs _) => del.ForeColor = UiTheme.P.Red;
+        del.MouseLeave += (object? _, EventArgs _) => del.ForeColor = UiTheme.P.Label3;
         row.Controls.Add(title);
         row.Controls.Add(time);
         row.Controls.Add(del);
         row.Controls.Add(strip);
         return row;
+    }
+
+    public void ApplyUiTheme()
+    {
+        UiPalette p = UiTheme.P;
+        UiTheme.Apply(this);
+        _title.ForeColor = p.Label;
+        _sub.ForeColor = p.Label2;
+        if (_card != null) _card.BackColor = p.Elev;
+        if (_divider != null) _divider.BackColor = p.Line;
+        _listHead.ForeColor = p.Label;
+        _count.ForeColor = p.Accent;
+        _list.BackColor = p.Bg;
+        _time.ForeColor = _allDay.Checked ? p.Label3 : p.Label;
+        UiPaint.StyleButton(_add, UiButtonStyle.Primary);
+        UpdateRemindText();
+        UiPaint.RefreshStyledButtons(this);
+        RefreshAll();
     }
 }

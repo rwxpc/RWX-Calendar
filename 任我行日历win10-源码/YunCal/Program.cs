@@ -116,6 +116,8 @@ internal static class Program
 		{
 			ApplicationConfiguration.Initialize();
 			Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+			UiTheme.Start();
+			ToolStripManager.Renderer = new UiMenuRenderer();
 			Application.ThreadException += (object _, ThreadExceptionEventArgs e3) =>
 			{
 				Log(e3.Exception);
