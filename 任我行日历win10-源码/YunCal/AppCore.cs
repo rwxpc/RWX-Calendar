@@ -2334,11 +2334,13 @@ internal sealed class AppCore : ApplicationContext
 			{
 				continue;
 			}
+			// 勾选了「法定工作日」的日程：只在法定工作日（含调休上班）提醒
+			bool workdayOnly = explicitSet && EventEditForm.IsWorkdayOnly(item4.Reminders);
 			int num = list.Max();
 			DateTime dateTime2 = now.Date;
 			while (dateTime2 <= now.Date.AddMinutes(num).AddDays(1.0))
 			{
-				if (item4.OccursOn(dateTime2))
+				if (item4.OccursOn(dateTime2) && (!workdayOnly || Life.IsWorkday(dateTime2)))
 				{
 					DateTime dateTime3 = dateTime2 + result3;
 					foreach (int item5 in list)
@@ -2439,6 +2441,11 @@ internal sealed class AppCore : ApplicationContext
 			{
 				continue;
 			}
+			// 勾选了「法定工作日」的日程：非工作日不弹到点提醒
+			if (S.EvMulti && EventEditForm.IsWorkdayOnly(ev.Reminders) && !Life.IsWorkday(now.Date))
+			{
+				continue;
+			}
 			DateTime due = now.Date + t;
 			// 已发送到待办事项/已完成/已稍后的日程不再自动弹窗（稍后由 TakeDueSnoozes 按队列重弹）
 			if (ev.State == "done" || ev.State == "todo" || ScheduleReminderForm.IsSentToTodo(ev) || ScheduleReminderForm.IsDone(ev.Id) || ScheduleReminderForm.IsSnoozed(ev.Id))
@@ -2470,7 +2477,13 @@ internal sealed class AppCore : ApplicationContext
 		explicitSet = S.EvMulti && ev.Reminders != null && ev.Reminders.Count > 0;
 		if (explicitSet)
 		{
-			return ev.Reminders.Where((int x) => x >= 0 && x <= 44640).Distinct().ToList();
+			List<int> list2 = ev.Reminders.Where((int x) => x >= 0 && x <= 44640).Distinct().ToList();
+			// 只勾了「法定工作日」而未选任何提前量：按到点提醒处理
+			if (list2.Count == 0 && EventEditForm.IsWorkdayOnly(ev.Reminders))
+			{
+				list2.Add(0);
+			}
+			return list2;
 		}
 		List<int> list = new List<int> { 0 };
 		if (S.EventAhead > 0)

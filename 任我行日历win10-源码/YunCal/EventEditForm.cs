@@ -25,10 +25,24 @@ public sealed class EventEditForm : Form
 
 	public static readonly int[] Choices = new int[10] { 0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080 };
 
+	/// <summary>提醒选项中的特殊标记：仅在法定工作日提醒（含调休上班，周末与法定节假日不提醒）。
+	/// 与提前分钟数并存于 CalEvent.Reminders 列表；不填任何提前量时按“到点提醒”处理。</summary>
+	public const int WorkdayOnly = -3;
+
 	public bool Deleted { get; private set; }
+
+	/// <summary>提醒列表里是否勾选了「法定工作日」。</summary>
+	public static bool IsWorkdayOnly(System.Collections.Generic.List<int> reminders)
+	{
+		return reminders != null && reminders.Contains(WorkdayOnly);
+	}
 
 	public static string ChoiceText(int m)
 	{
+		if (m == WorkdayOnly)
+		{
+			return "法定工作日";
+		}
 		if (m != 0)
 		{
 			return "提前 " + AppCore.AheadText(m);
@@ -126,9 +140,13 @@ public sealed class EventEditForm : Form
 				IntegralHeight = false
 			};
 			List<int> list = ((ev.Reminders != null && ev.Reminders.Count > 0) ? ev.Reminders : ((S.EventAhead > 0) ? new List<int> { 0, S.EventAhead } : new List<int> { 0 }));
-			foreach (int item in (from x in Choices.Union(list)
+			List<int> options = (from x in Choices.Union(list)
+				where x >= 0
 				orderby x
-				select x).ToList())
+				select x).ToList();
+			// 提醒选项统一追加「法定工作日」（仅工作日提醒，含调休上班）
+			options.Add(WorkdayOnly);
+			foreach (int item in options)
 			{
 				rem.Items.Add(new Opt(item), list.Contains(item));
 			}
@@ -139,7 +157,7 @@ public sealed class EventEditForm : Form
 				AutoSize = true,
 				ForeColor = Color.DimGray,
 				MaximumSize = new Size(320, 0),
-				Text = "全天日程在设置里的“节日提醒时间”提醒。一条都不勾 = 不提醒。"
+				Text = "全天日程在设置里的“节日提醒时间”提醒。一条都不勾 = 不提醒。勾选“法定工作日”= 只在法定工作日（含调休上班）提醒。"
 			});
 			if (S.EvPersist)
 			{

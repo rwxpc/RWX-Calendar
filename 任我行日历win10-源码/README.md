@@ -1,4 +1,4 @@
-# 任我行日历 Win10/11 版 2.1.0（源码工程）
+# 任我行日历 Win10/11 版 2.1.1（源码工程）
 
 基于「龙日历win10.exe」（v6.8.7，.NET 8 WinForms 单文件）反编译工程重构，
 按 5 张界面截图融合「多功能日历」的**日程**与**桌面事项清单**功能。
@@ -12,7 +12,7 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 ```
 
 依赖：.NET 8 SDK + WindowsDesktop 8.0 运行时；`libs/` 内备齐 NAudio / System.Speech 等 DLL。
-图标：`app.ico`（=Calendar.ico）；当前版本 **2.1.0**（`Properties/AssemblyInfo.cs`：AssemblyVersion/FileVersion 2.1.0.0、InformationalVersion 2.1.0），与兼容版、Win7 版统一。本工程同时用 `-p:Win7Edition=true` 编译出 Win7 专用版。
+图标：`app.ico`（=Calendar.ico）；当前版本 **2.1.1**（`Properties/AssemblyInfo.cs`：AssemblyVersion/FileVersion 2.1.1.0、InformationalVersion 2.1.1），与兼容版、Win7 版统一。本工程同时用 `-p:Win7Edition=true` 编译出 Win7 专用版。
 
 ## 已实现的融合功能（对应截图）
 
@@ -159,3 +159,11 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 **修复补丁**：主菜单「日程面板」改名「日程」；日程对话框移除与标题栏重复的内容区关闭按钮；`SchedulePanel.ShowOnce` 增加异常兜底与窗口复用状态修复（本工程图标每次独立创建，不存在兼容版的共享图标释放问题）。
 
 界面实拍截图见仓库根目录 [`docs/screenshots/`](../docs/screenshots/README.md)，根目录 `README.md` 的「界面预览」章节已引用（Win10/11 版与兼容版界面一致）。
+
+## 2026-12-29 2.1.1（提醒新增法定工作日 / 日程窗口统一入口 / 顶部布局修复）
+
+- **提醒新增「法定工作日」**：`EventEditForm` 新增特殊标记 `WorkdayOnly = -3`，`ChoiceText(-3)` =「法定工作日」，`IsWorkdayOnly(list)` 供调度判断；日程窗口「提醒（可选）」菜单（`SchedulePanel`）与「编辑日程」提醒多选列表（`EventEditForm`）都提供该项。仅勾选它时按「法定工作日到点提醒」处理（`AppCore.Offsets` 返回 `{0}`），与提前量同选则叠加；`CheckReminders` 与 `CheckDueWindowReminders` 用 `Life.IsWorkday(date)` 门控——只在法定工作日（含调休上班）提醒，周末与法定节假日不提醒。数据仍存 `CalEvent.Reminders` 整数列表（如 `[-3]` 或 `[-3,0]`），旧版本读到会忽略负数（`Offsets` 只取 `0..44640`），向后兼容。
+- **日程窗口顶部不再重叠**：颜色下拉宽度 78→56，`SchedulePanel` 新增 `OnLoad` / `OnDpiChanged` → `LayoutTopRow()`，按当前 DPI 实测「全天」复选框宽度后依次排列：时间 → 全天 → 提醒（可选，占满剩余宽度）→ 颜色（靠右），高 DPI 下也不会压住「全天」。
+- **日历左下角「日程」入口统一**：`CalendarPanel` 左下角「日程」标签与日期格双击改为 `HidePanel()` + `SchedulePanel.ShowOnce(S, 选中日期)`，不再展开旧的内嵌日程页；与右键「设置日程 / 查看当日日程」、主菜单「日程」打开同一个窗口，功能、UI 完全一致。
+- **版本**：三版本（兼容版 / Win10_11 版 / Win7 版）统一 **2.1.1** 并全部发行；`docs/screenshots/06-schedule-dialog.png` 为 2.1.1 日程对话框截图。
+- **实机验证（Win11 1920×1080）**：日程窗口顶部「全天」完整可见、提醒按钮与颜色框间距正常；提醒菜单出现「法定工作日」，单独选中后按钮文字变为「法定工作日」，添加后 `events.json` 记录 `Reminders:[-3]`，到点正常弹出「日程提醒」窗口；「编辑日程」提醒列表出现「法定工作日」，勾选保存得 `[-3,0]`，重开回显已勾选；点击日历面板左下角「日程」与日期双击均打开同一个「日程」窗口。兼容版与 Win7 版同样实测通过。

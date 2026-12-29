@@ -167,26 +167,27 @@ public sealed class SchedulePanel : Form
         _allDay.Text = "全天";
         _allDay.AutoSize = true;
         _allDay.Font = new Font(UiFont.Name, 9.5f);
-        _allDay.Location = new Point(154, 16);
+        _allDay.Location = new Point(152, 16);
 
         _color.DropDownStyle = ComboBoxStyle.DropDownList;
-        _color.Width = 78;
+        _color.Width = 56; // 压缩颜色选择框宽度，给「提醒」留出位置，避免压住「全天」
         _color.Font = new Font(UiFont.Name, 9.5f);
-        _color.Location = new Point(card.Width - 14 - 78, 13);
+        _color.Location = new Point(card.Width - 14 - 56, 13);
         foreach (var c in Colors) _color.Items.Add(c.name);
         _color.SelectedIndex = 0;
 
         // 红框位置：提醒（可选）——与「编辑日程」的提醒（可多选）选项完全一致的多选下拉
         _remind.Text = "提醒（可选）";
         _remind.AutoSize = false;
-        _remind.Size = new Size(126, 26);
+        _remind.Size = new Size(120, 26);
         _remind.Font = new Font(UiFont.Name, 9.5f);
         _remind.FlatStyle = FlatStyle.Flat;
         _remind.FlatAppearance.BorderColor = Color.FromArgb(210, 216, 228);
         _remind.BackColor = Color.White;
-        _remind.Location = new Point(200, 11);
+        _remind.Location = new Point(222, 11);
         _remind.Cursor = Cursors.Hand;
         ContextMenuStrip remMenu = new ContextMenuStrip();
+        remMenu.ShowItemToolTips = true;
         ToolStripMenuItem defaultItem = new ToolStripMenuItem("按默认设置提醒") { Tag = -2 };
         remMenu.Items.Add(defaultItem);
         remMenu.Items.Add(new ToolStripSeparator());
@@ -199,6 +200,15 @@ public sealed class SchedulePanel : Form
             };
             remMenu.Items.Add(mi);
         }
+        remMenu.Items.Add(new ToolStripSeparator());
+        // 法定工作日：只在法定工作日（含调休上班）提醒；可单独选（=到点提醒），也可与提前量同选
+        ToolStripMenuItem workdayItem = new ToolStripMenuItem("法定工作日")
+        {
+            CheckOnClick = true,
+            Tag = EventEditForm.WorkdayOnly,
+            ToolTipText = "只在法定工作日提醒（含调休上班，周末与法定节假日不提醒）"
+        };
+        remMenu.Items.Add(workdayItem);
         remMenu.Items.Add(new ToolStripSeparator());
         ToolStripMenuItem noneItem = new ToolStripMenuItem("不提醒") { Tag = -1 };
         remMenu.Items.Add(noneItem);
@@ -296,6 +306,48 @@ public sealed class SchedulePanel : Form
         RefreshAll();
     }
 
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        LayoutTopRow();
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        LayoutTopRow();
+    }
+
+    /// <summary>
+    /// 顶部一行按实际 DPI / 字体排版：时间 → 全天 → 提醒（占满中间剩余宽度）→ 颜色下拉（压缩宽度、靠右）。
+    /// 防止高 DPI 下自适应的「全天」复选框变宽后被提醒按钮压住。
+    /// </summary>
+    private void LayoutTopRow()
+    {
+        Control card = _remind.Parent;
+        if (card == null) return;
+        try
+        {
+            float scale = DeviceDpi / 96f;
+            if (scale <= 0f) scale = 1f;
+            int gap = Math.Max(6, (int)Math.Round(8f * scale));
+            int padR = card.ClientSize.Width - _color.Right;
+            if (padR < 0) padR = 0;
+            int colorW = (int)Math.Round(56f * scale);
+            _color.Width = colorW;
+            _color.Left = card.ClientSize.Width - padR - colorW;
+            int allDayW = Math.Max(_allDay.Width, _allDay.PreferredSize.Width);
+            int allDayX = _time.Right + gap;
+            _allDay.Location = new Point(allDayX, _time.Top + Math.Max(0, (_time.Height - _allDay.Height) / 2));
+            int rx = allDayX + allDayW + gap;
+            int rw = _color.Left - gap - rx;
+            if (rw < 60) rw = 60;
+            _remind.Location = new Point(rx, _time.Top + Math.Max(0, (_time.Height - _remind.Height) / 2));
+            _remind.Width = rw;
+        }
+        catch { }
+    }
+
     public void SetDay(DateTime day)
     {
         _day = day.Date;
@@ -318,7 +370,12 @@ public sealed class SchedulePanel : Form
         {
             string full = string.Join("、", _remindSel.Select(EventEditForm.ChoiceText));
             _remind.Text = _remindSel.Count == 1 ? full : $"提醒·{_remindSel.Count}项";
-            _tip.SetToolTip(_remind, full);
+            string tip = full;
+            if (_remindSel.Contains(EventEditForm.WorkdayOnly))
+            {
+                tip = (_remindSel.Count == 1) ? "只在法定工作日提醒（含调休上班，周末与法定节假日不提醒）" : full + " · 仅法定工作日提醒";
+            }
+            _tip.SetToolTip(_remind, tip);
         }
     }
 

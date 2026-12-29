@@ -2597,6 +2597,14 @@ public sealed class CalendarPanel : Form
 		{
 			if (_tabRects[i].Contains(location))
 			{
+				if (i == 0)
+				{
+					// 左下角「日程」入口：直接打开独立「日程」窗口，与右键“设置日程 / 查看当日日程”、主菜单“日程”功能、UI、窗口完全一致
+					DateTime day = _sel.Date;
+					HidePanel();
+					SchedulePanel.ShowOnce(S, day);
+					return;
+				}
 				OpenTab(i);
 				return;
 			}
@@ -2887,10 +2895,14 @@ public sealed class CalendarPanel : Form
 	protected override void OnMouseDoubleClick(MouseEventArgs e)
 	{
 		e = LogE(e);
-		if (CellAt(e.Location) >= 0)
+		int num = CellAt(e.Location);
+		if (num >= 0)
 		{
-			OpenTab(0, toggle: false);
-			_title.Focus();
+			// 双击日期格：与左下角「日程」标签、右键“设置日程 / 查看当日日程”统一打开同一个独立「日程」窗口
+			DateTime day = GridStart().AddDays(num);
+			_sel = day;
+			HidePanel();
+			SchedulePanel.ShowOnce(S, day);
 		}
 	}
 
