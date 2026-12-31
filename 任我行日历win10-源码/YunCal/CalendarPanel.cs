@@ -1441,25 +1441,21 @@ public sealed class CalendarPanel : Form, IThemeAware
 		DateTime now = DateTime.Now;
 		CityWx cityWx = SelCity();
 		UiPalette p = UiTheme.P;
-		_sceneOn = false;
+		_sceneOn = S.PanelScene && Weather.Ok;
 		WeatherDay weatherDay = ((_sel.Date != DateTime.Today && cityWx.Ok) ? cityWx.DayOf(_sel) : null);
-		// Apple HIG 平台转译：柔和天空蓝渐变头部 + 深色语义文字；
-		// 开启天气动态场景时只透出少量氛围，确保文字对比度始终 >= 7:1
-		bool scene = S.PanelScene && Weather.Ok;
-		if (scene)
+		if (_sceneOn)
 		{
 			WxScene.Draw(g, RF(0f, 0f, 380f, SceneH), Weather.Kind(weatherDay?.Code ?? (cityWx.Ok ? cityWx.Code : Weather.Code)), weatherDay == null && (now.Hour < 6 || now.Hour >= 18), S.PanelSceneAnim ? _animSw.Elapsed.TotalSeconds : 20.0, T.Back, K);
-			UiPaint.FillGradientRound(g, RF(0f, 0f, 380f, SceneH), 0f, UiPaint.Alpha(p.HeadA, 228), UiPaint.Alpha(p.HeadB, 232), 160f);
 		}
 		else
 		{
 			UiPaint.FillGradientRound(g, RF(0f, 0f, 380f, SceneH), 0f, p.HeadA, p.HeadB, 160f);
 		}
-		Color color = p.Label;
-		Color color2 = p.Label2;
-		Color c = ClockColor;
-		Color color3 = p.AccentFill;
-		Color c2 = p.HeadCard;
+		Color color = (_sceneOn ? Color.White : T.Text);
+		Color color2 = (_sceneOn ? Color.FromArgb(235, 255, 255, 255) : T.Sub);
+		Color c = ((_sceneOn && S.PanelClock == 0) ? Color.White : ClockColor);
+		Color color3 = (_sceneOn ? Color.White : T.Accent);
+		Color c2 = (_sceneOn ? Color.FromArgb(T.Dark ? 80 : 64, 0, 0, 0) : T.Card);
 		Lunar.InRange(now);
 		if (S.Use12Hour)
 		{
@@ -1498,16 +1494,28 @@ public sealed class CalendarPanel : Form, IThemeAware
 			DrawH(g, $"农历{Lunar.Get(dateTime)}  {Lunar.YearGanZhi(dateTime)}【{Lunar.ZodiacOf(dateTime)}】{Lunar.DayGanZhi(dateTime)}", F(13f), color2, RF(14f, 72f, 352f, 20f));
 		}
 		_settingsBtn = RF(338f, 12f, 28f, 28f);
-		UiPaint.FillRound(g, _settingsBtn, 7f * K, p.HeadCard);
-		RectangleF gearR = _settingsBtn;
-		gearR.Inflate(-6f * K, -6f * K);
-		UiPaint.DrawIcon(g, "gear", gearR, color2);
+		if (_sceneOn)
+		{
+			RectangleF settingsBtn = _settingsBtn;
+			settingsBtn.Offset(K, K);
+			Gear(g, settingsBtn, Color.FromArgb(90, 0, 0, 0));
+			Gear(g, _settingsBtn, color2);
+		}
+		else
+		{
+			UiPaint.FillRound(g, _settingsBtn, 7f * K, p.HeadCard);
+			RectangleF gearR = _settingsBtn;
+			gearR.Inflate(-6f * K, -6f * K);
+			UiPaint.DrawIcon(g, "gear", gearR, color2);
+		}
 		_exitBtn = RF(300f, 14f, 36f, 24f);
-		UiPaint.FillRound(g, _exitBtn, 6f * K, _exitBtn.Contains(PointToClient(Cursor.Position)) ? p.Fill : p.HeadCard);
+		if (!_sceneOn)
+		{
+			UiPaint.FillRound(g, _exitBtn, 6f * K, _exitBtn.Contains(PointToClient(Cursor.Position)) ? p.Fill : p.HeadCard);
+		}
 		DrawH(g, "退出", F(12f), color2, _exitBtn, StringAlignment.Center);
 		RectangleF r = RF(14f, 98f, 352f, 80 + _ex);
-		Fill(g, r, c2, 11f);
-		UiPaint.StrokeRound(g, r, 11f * K, p.GlassLine, 1f);
+		Fill(g, r, c2, 8f);
 		_wxRefreshBtn = RF(340f, 100f, 24f, 22f);
 		_wxSpeakBtn = RF(314f, 100f, 24f, 22f);
 		Speaker(g, _wxSpeakBtn, color3);
