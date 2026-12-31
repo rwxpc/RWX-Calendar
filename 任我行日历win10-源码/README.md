@@ -1,4 +1,4 @@
-# 任我行日历 Win10/11 版 2.2.0（源码工程）
+# 任我行日历 Win10/11 版 2.2.1（源码工程）
 
 基于「龙日历win10.exe」（v6.8.7，.NET 8 WinForms 单文件）反编译工程重构，
 按 5 张界面截图融合「多功能日历」的**日程**与**桌面事项清单**功能。
@@ -12,7 +12,7 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 ```
 
 依赖：.NET 8 SDK + WindowsDesktop 8.0 运行时；`libs/` 内备齐 NAudio / System.Speech 等 DLL。
-图标：`app.ico`（=Calendar.ico）；当前版本 **2.2.0**（`Properties/AssemblyInfo.cs`：AssemblyVersion/FileVersion 2.2.0.0、InformationalVersion 2.2.0），与兼容版、Win7 版统一。本工程同时用 `-p:Win7Edition=true` 编译出 Win7 专用版。
+图标：`app.ico`（=Calendar.ico）；当前版本 **2.2.1**（`Properties/AssemblyInfo.cs`：AssemblyVersion/FileVersion 2.2.1.0、InformationalVersion 2.2.1），与兼容版、Win7 版统一。本工程同时用 `-p:Win7Edition=true` 编译出 Win7 专用版。
 
 ## 已实现的融合功能（对应截图）
 
@@ -177,3 +177,9 @@ dotnet publish 任我行日历win10.csproj -c Release -r win-x64 --self-containe
 - **日程/提醒/待办/关于**：`SchedulePanel.cs`、`ScheduleReminderForm.cs`、`DeskTodoForm.cs`、`EventEditForm.cs`、`AboutForm.cs` 接入 `IThemeAware` 与 `UiPaint.StyleButton`；修复 `FlatAppearance.BorderColor` 不接受 `Color.Transparent` 导致待办窗口打不开的异常。
 - **深色模式**：跟随 Windows 系统主题自动切换（`WM_SETTINGCHANGE` / `WM_THEMECHANGED`），所有已打开窗口即时刷新，输入控件底色同步。
 - **版本与截图**：三版本统一 **2.2.0** 并全部发行；根目录 `docs/screenshots/` 更新为 7 张 2.2.0 实拍截图（含深色模式）。
+
+## 2026-12-31 2.2.1（日历头部天气部分还原）
+
+- `YunCal/CalendarPanel.cs`：`PaintLeft` 天气区域还原为 2.1.1 样式与逻辑 —— 恢复 `_sceneOn = S.PanelScene && Weather.Ok;`、原样绘制 `WxScene`（移除渐变罩）、场景态白字/白喇叭与半透明深色天气卡片（圆角 8px、无高光描边）、旧齿轮与「退出」无底色及文字阴影；场景动画刷新、文字阴影与分隔线透明度等关联逻辑同步恢复。
+- 其余 2.2.0 改造不变（非场景态柔和天空蓝渐变头部、今日蓝胶囊、底部分段控件、设置侧边栏、工具下划线标签栏、跟随系统深浅色）。
+- 三版本统一 **2.2.1** 并全部发行；`docs/screenshots/01-calendar-panel.png` 更新为还原后的天气动态场景实拍。

@@ -1,4 +1,4 @@
-# 任我行日历 2.2.0 兼容版（源码工程）
+# 任我行日历 2.2.1 兼容版（源码工程）
 
 基于「龙日历」Win7 精简版（v6.8.7，.NET Framework 4.8 WinForms）反编译工程重构，
 保留原时钟接管代码（longrl32/64.dll + `Local\YunCalClockFmt_v1`），
@@ -6,7 +6,7 @@
 
 ## 构建
 
-- 可执行文件名：`任我行日历.exe`（工程 `AssemblyName=任我行日历`，版本 2.2.0）。
+- 可执行文件名：`任我行日历.exe`（工程 `AssemblyName=任我行日历`，版本 2.2.1）。
 
 ```bash
 dotnet build 任我行日历.csproj -c Release
@@ -31,7 +31,7 @@ dotnet build 任我行日历.csproj -c Release
 | `YunCal/AppCore.cs` | 右键菜单「桌面事项清单（日程融合）」入口；`DoAction` / `OnHotkey` 的 `unified` 分支；启动时一次性从旧版 `electron-calendar` 导入数据（`.legacy-imported` 标记） |
 | `YunCal/Paths.cs` | 数据目录改为 `%APPDATA%\RWXCalendar`（与龙日历 `Longrili` 隔离） |
 | `YunCal/Program.cs` / `AppCore.cs` / `ClockHook.cs` | 单实例互斥体/事件/共享内存改名为 `RWXCalendar_*`，避免与本机已装的龙日历互斥冲突 |
-| `Properties/AssemblyInfo.cs` | 产品/公司/版权/版本：任我行日历 2.2.0，任我行电脑工作室 |
+| `Properties/AssemblyInfo.cs` | 产品/公司/版权/版本：任我行日历 2.2.1，任我行电脑工作室 |
 | `ModuleInit.cs` | 补回 ilspy 反编译丢失的 `<Module>` 静态构造函数（Costura 挂载） |
 
 ## 数据兼容
@@ -39,6 +39,12 @@ dotnet build 任我行日历.csproj -c Release
 - 沿用龙日历的 `events.json` / `todos.json` 结构；`TodoItem` 新增字段有默认值，旧数据可直接读。
 - 首次启动若检测到旧版多功能日历的 `%APPDATA%\electron-calendar\events.json` / `todos.json`，
   会按标题+日期+时间去重导入一次（`.legacy-imported` 标记，不覆盖已有数据）。
+
+## 2.2.1 变更（日历头部天气部分还原）
+
+- `YunCal/CalendarPanel.cs` 的 `PaintLeft` 天气区域还原为修改前（2.1.1）样式与逻辑：恢复 `_sceneOn = S.PanelScene && Weather.Ok;`、原样绘制 `WxScene`（去掉渐变罩）、场景态白字/白喇叭与半透明深色天气卡片（圆角 8px、无高光描边）、旧齿轮与「退出」无底色及文字阴影；场景动画刷新区域、文字阴影、分隔线透明度等相关逻辑一并恢复。
+- 其余 2.2.0 改造不变：非场景态柔和天空蓝渐变头部、今日蓝色胶囊、底部分段控件、设置侧边栏、工具下划线标签栏、跟随系统深浅色。
+- 三版本统一 **2.2.1**；`docs/screenshots/01-calendar-panel.png` 更新为还原后的天气动态场景实拍。
 
 ## 2.2.0 变更（Apple 设计风格全量 UI 改造）
 
@@ -61,7 +67,7 @@ dotnet build 任我行日历.csproj -c Release
 
 ## 界面预览
 
-2.2.0 实拍截图见仓库根目录 [`docs/screenshots/`](../docs/screenshots/README.md)，根目录 `README.md` 的「界面预览」章节已引用（三个版本界面一致）。
+2.2.1 实拍截图见仓库根目录 [`docs/screenshots/`](../docs/screenshots/README.md)，根目录 `README.md` 的「界面预览」章节已引用（三个版本界面一致）。
 
 ## 许可与来源说明
 
